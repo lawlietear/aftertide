@@ -217,7 +217,7 @@ export class Interface{
         </section>
         <div class="cornerMenu"><button data-act="guide">${icon('guide')}作战指南</button><button data-act="settings">${icon('gear')}设置</button></div>
         ${this.prefs.best?'<span class="highScore">最高击破 <em>'+this.prefs.best+'</em> 撤离成功 <em>'+this.prefs.victories+'</em></span>':''}
-        <div class="buildtag">${sessionOnly?'无法写入存档，进度仅在本页有效':'AFTERTIDE　/　0.6.2'}</div>`
+        <div class="buildtag">${sessionOnly?'无法写入存档，进度仅在本页有效':'AFTERTIDE　/　0.6.3'}</div>`
     }else if(mode==='guide'){
       this.panel.innerHTML=scene(`<div class="eyebrow">K–07　 /　 FIELD MANUAL</div><h2>作战指南</h2>
         <p class="desc">手动出刀，穿过三波异潮，击毁吞城者。${this.pointerCoarse?'点太刀谱里的招式可练习。':'太刀谱里点招式可练习。T 巡游，F 引敌。'}</p>

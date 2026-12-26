@@ -1,5 +1,12 @@
 import type {Action} from './shared.ts'
 
+// At a reversal, turn on the side that lets the cutting edge continue
+// outside the body. The running recovery unwinds along the opposite arc.
+export const slideLeadRate=10
+export function slideArc(delta:number){
+  return delta< -2.17?delta+2*Math.PI:delta
+}
+
 // These slots follow the three weapon schools. Unlocking a branch costs
 // neither a level nor a mod slot, and never replaces the base moves.
 export const practiceGoals=[27,15,24]

@@ -124,6 +124,9 @@ export class Footwork {
   }
   blocked(){return this.bank>bankDuration*.68}
   pose(p:Player,going:boolean){
+    // A fast slide can finish before the dash's landing animation expires.
+    // Its facing has already superseded the old exit heading.
+    if(p.action==='skate')this.coast=0
     if(this.bank>0){
       p.action='bank';p.phase=this.steer;p.angle=this.heading
     }else if(this.coast>0&&(!going||this.coast>.124)){

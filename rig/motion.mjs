@@ -1,5 +1,6 @@
 // Interpolate IK targets before solving the articulated pose. A direction
 // reversal turns the whole body in 3D. It never flips an image.
+import {slideArc,slideLeadRate} from '../src/odachi.ts'
 import {animate,runner} from './runner.mjs'
 import {render} from './raster.mjs'
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
@@ -29,6 +30,7 @@ export class Motion {
     this.action=''
     this.frame=null
     this.lastAngle=undefined
+    this.rejoin=false
     this.locks=[]
     this.feet={}
     this.spin=this.swing=0
@@ -39,13 +41,19 @@ export class Motion {
     if(!this.action)this.yaw=p.angle
     const lead=p.pivot===undefined?0:wrap(p.pivot-p.angle)
     const anticipates=Math.abs(lead)>.45
-    const turning=wrap(p.angle+(anticipates?lead*.82:0)-this.yaw)
+    const aiming=a==='dash'&&anticipates
+    const target=aiming?p.pivot:p.angle+(anticipates?lead*.82:0)
+    const delta=wrap(target-this.yaw)
     const walking=a==='run'||a==='glide'
     const rolling=walking&&(this.action==='run'||this.action==='glide')
+    if(!rolling)this.rejoin=walking&&this.action==='skate'&&Math.abs(delta)>.58
+    // Queue the shoulder turn during the dash. When running out of the cut,
+    // keep the hilt and trailing edge on that same side on the way back.
+    const turning=this.rejoin?-slideArc(-delta):aiming||a==='skate'&&phase<=.4?slideArc(delta):delta
     this.gait=p.gait??(a==='glide'?1:0)
     if(this.action!==a&&!rolling){
       this.settling=a==='idle'&&(this.action==='run'||this.action==='glide')
-      this.pivotCut=a==='skate'&&Math.abs(turning)>1.8
+      this.pivotCut=a==='skate'&&Math.abs(turning)>.58
       this.reverseSpin=a==='split'&&Math.abs(wrap(p.angle-this.lastAngle))>1.25
       this.start=this.frame
       this.plants={...this.feet}
@@ -67,16 +75,17 @@ export class Motion {
     // land at the intended angle, including at higher attack speeds.
     const deadline={cut:.43,rise:.39,split:.40,iai:.29,skate:.396,tide:.30,plunge:.39,wheel:.30,cross:.37,pierce:.39}[a]
     this.weight=!this.start?1:smooth(Math.min(1,Math.max(this.enter/this.duration,deadline?phase/deadline:0)))
-    const rate=anticipates?19:a==='bank'?21:this.pivotCut?15.9:deadline?17.3:15.3
+    const rate=aiming?slideLeadRate:anticipates?19:a==='bank'?21:this.pivotCut?13.5:deadline?17.3:15.3
     const step=phase-(this.priorPhase??0)
     const remaining=deadline&&phase<deadline&&step>0?(deadline-phase)/step:0
     // For a late reversal reserve the largest rotation for the sweep;
     // enter the turn while the centre of mass is still loaded.
-    const catchup=deadline&&!anticipates&&(!this.pivotCut||phase>=.204)&&phase<=deadline+.11?Math.abs(turning)/(1+remaining):0
+    const catchup=deadline&&!anticipates&&(!this.pivotCut||phase>=.21)&&phase<=deadline+.11?Math.abs(turning)/(1+remaining):0
     const turn=clamp(turning,Math.max(rate*dt,catchup))
     this.priorPhase=phase
     this.lastAngle=p.angle
     this.yaw=wrap(this.yaw+turn)
+    if(this.rejoin&&this.weight===1&&Math.abs(turning)<.01)this.rejoin=false
     this.dt=dt
     this.turn=turn
     this.swing=(this.swing??0)*Math.exp(-dt*21)+turn
@@ -161,11 +170,17 @@ export class Motion {
       const a=this.turn,cos=Math.cos(a),sin=Math.sin(a)
       const x=prev[0]*cos+prev[2]*sin,z=-prev[0]*sin+prev[2]*cos
       const range=Math.hypot(next[0]-x,next[1]-prev[1],next[2]-z)
-      const u=Math.min(1,this.dt*(running?342:177)/Math.max(.001,range))
+      const speed=this.rejoin?212:running?342:177
+      const u=Math.min(1,this.dt*speed/Math.max(.001,range))
       next[0]=mix(x,next[0],u)
       next[1]=mix(prev[1],next[1],u)
       next[2]=mix(z,next[2],u)
       next[3]=mix(prev[3],next[3],Math.min(u,.48))
+    }
+    // Release the pivot foot progressively into the distance-driven step.
+    if(this.rejoin&&this.weight>.54&&this.weight<1){
+      const intoStride=smooth((this.weight-.54)/.46)
+      for(let j=0;j<4;j++)next[j]=mix(next[j],goal[j],intoStride)
     }
     this.feet[side]=next
     return next

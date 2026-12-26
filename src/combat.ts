@@ -1,4 +1,4 @@
-import {branchFor,finishMoves,isFinisher,type Evolution,type Finisher} from './odachi.ts'
+import {branchFor,finishMoves,isFinisher,slideArc,slideLeadRate,type Evolution,type Finisher} from './odachi.ts'
 import {pose,forms,contacts,contactPhase,range} from './pose.ts'
 import {Footwork,dashDuration,dashDistance} from './footwork.ts'
 import {detour} from './blocks.ts'
@@ -73,8 +73,9 @@ export class Combat implements View {
   private letGo=false
   private loadAngle=0
   private loadFacing=0
-  private drawWindup=1/3
+  private bladeWindup=1/3
   private cuts:number[]=[]
+  private turnLead=0
   private skillBuffer=0
   protected origin:P={x:0,y:0}
   private caught=false
@@ -364,8 +365,17 @@ export class Combat implements View {
     if(sliding||this.time-this.lastStrike>1.05)this.combo=0
     this.footwork.primed=0
     const rate=this.tempo*(p.boost>0?1.33:1)
-    const pivot=sliding&&Math.abs(normAngle(angle-p.angle))>2.17
-    this.startMove(sliding?'skate':forms[this.combo],angle,(sliding?(pivot?.337:.255):[.31,.29,.398][this.combo])/rate)
+    if(sliding){
+      // Only the last part of a dash can anticipate a queued reversal.
+      // Keep the fast recovery even when the turn needs a longer wind-up.
+      const buffered=p.action==='dash',turn=normAngle(angle-p.angle)
+      const base=(!buffered&&Math.abs(turn)>2.17?.337:.255)/rate
+      const windup=base*contactPhase.skate
+      const lead=Math.min(.087,this.turnLead)*slideLeadRate
+      const extra=buffered?Math.max(0,(Math.abs(slideArc(turn))-lead)/24-windup):0
+      this.bladeWindup=(windup+extra)/(base+extra)
+      this.startMove('skate',angle,base+extra)
+    }else this.startMove(forms[this.combo],angle,[.31,.29,.398][this.combo]/rate)
     this.press=sliding?90:this.combo===2?7:16
     this.attacks++
   }
@@ -492,7 +502,7 @@ export class Combat implements View {
     const peak=contactPhase[action]
     // Attack on the leading third of each click, leaving time to read the
     // contact and queue the next cut. Both simulation and art use this phase.
-    const windup=draw?this.drawWindup:slide||skill?peak:peak*.7
+    const windup=draw||slide?this.bladeWindup:skill?peak:peak*.7
     const progress=(t:number)=>t<windup?t*peak/windup:peak+(t-windup)*(1-peak)/(1-windup)
     const old=p.phase
     this.swingLeft=Math.max(0,this.swingLeft-dt)
@@ -648,7 +658,10 @@ export class Combat implements View {
       this.loadAngle=aim
       if(input.release)this.letGo=true
     }
-    if(input.attack&&!this.winding&&this.cuts.length<2)this.cuts.push(aim)
+    if(input.attack&&!this.winding&&this.cuts.length<2){
+      if(!this.cuts.length)this.turnLead=p.dash
+      this.cuts.push(aim)
+    }
     if(p.dash>0){this.travel(dt);return}
     if(this.ultBuffer>0){this.unleash();if(this.ultLife>0){this.overdrive(dt);return}}
     if(this.skillBuffer>0&&this.skillCD<=0){
@@ -692,7 +705,7 @@ export class Combat implements View {
       const duration=.34/(this.tempo*(p.boost>0?1.33:1))
       const lead=this.power===1?.235:contactPhase.iai
       const extra=Math.max(0,Math.abs(normAngle(p.angle-this.loadFacing))/27-duration*lead)
-      this.drawWindup=(duration*lead+extra)/(duration+extra)
+      this.bladeWindup=(duration*lead+extra)/(duration+extra)
       this.startMove('iai',p.angle,duration+extra)
     }
     if(!this.swingLeft&&this.cuts.length&&!this.footwork.blocked())this.readySlash(this.cuts.shift()!)

@@ -50,6 +50,28 @@ move(timeout,18,{dash:true,y:1})
 assert(timeout.p.x>300&&timeout.p.y>300)
 pass('expired mark allows a new dash')
 
+// A boosted sliding cut used to finish before the old coast expired. On
+// release, the coast turned a follow-up keyboard stroke back down the dash.
+for(const tempo of [1,1.54])for(const boost of [0,5])for(const sign of [1,-1]){
+ const turn=new Combat(539)
+ turn.tempo=tempo;turn.p.boost=boost
+ move(turn,12,{x:1,dash:true})
+ move(turn,1,{aim:sign*Math.PI,attack:true})
+ move(turn,58)
+ assert.equal(turn.p.action,'idle')
+ move(turn,26,{attack:true})
+ const strokes=turn.cues.filter(e=>e.name==='riposte'||e.name==='swing')
+ assert.equal(strokes.length,2)
+ for(const e of strokes)assert(Math.cos(e.angle)<-.99,'wrong way after a reverse slide')
+}
+const redirect=new Combat(539)
+redirect.tempo=1.54;redirect.p.boost=5
+move(redirect,12,{x:1,dash:true});move(redirect,1,{aim:Math.PI,attack:true})
+move(redirect,52,{x:1})
+assert.equal(redirect.p.action,'glide')
+assert(Math.cos(redirect.p.angle)>.99)
+pass('keep the last slide heading on release, accept held movement during recovery')
+
 // Carry across the input reversal, leave the old line, turn and cut once.
 const carve=new Combat(539)
 move(carve,125,{x:1})
