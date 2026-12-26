@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="description" content="在废土潮汐城手持长太刀突围。选择战技、练成六式进化、击败深海异体。浏览器直接试玩，支持键鼠和横屏触控。">
+  <meta name="theme-color" content="#0a0d12">
+  <meta property="og:title" content="末日潮汐 · AFTERTIDE">
+  <meta property="og:description" content="手持长太刀，穿过九个废土街区，击退黑潮。手动动作肉鸽，浏览器直接试玩。">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://lawlietear.github.io/aftertide/cover.jpg">
+  <meta property="og:image:alt" content="白发剑士凛回望淹没的潮汐城">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="720">
+  <title>末日潮汐　AFTERTIDE · 手动动作肉鸽</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230d1118'/%3E%3Cpath d='M0 29L14 4H31L22 17H12L16 10H19L15 16L30 27H18L11 20L6 29Z' fill='%23ff5416'/%3E%3C/svg%3E">
+</head>
+<body>
+<main id="box">
+  <canvas id="world" aria-label="高架战场"></canvas>
+  <canvas id="effects" aria-hidden="true"></canvas>
+  <div id="poster" hidden><div id="cover"></div><div class="smoke"></div><div id="ash"></div></div>
+  <div id="interface">
+    <section id="hud" hidden>
+      <div class="health">
+        <div class="idphoto"></div>
+        <div class="vital">
+          <div class="healthText"><strong>凛</strong><span id="level"></span><div id="hpText"></div></div>
+          <div class="hp"><i id="hit"></i><i id="hp"></i></div>
+          <div class="xp"><i id="xp"></i></div>
+        </div>
+      </div>
+      <div id="objective"><div><b id="stage"></b><em id="time"></em></div><i><s></s><s></s><s></s></i></div>
+      <div id="killBlock"><span>击破</span><b id="kills">000</b></div>
+      <div class="skills">
+        <button id="attack" data-act="attack" aria-label="出刀，连续点击三连斩"><span class="wedge"></span><strong></strong><div><b>连斩</b><small>左键 / J</small><div class="slots"><i></i><i></i><i></i></div></div></button>
+        <button id="draw" data-act="draw" aria-label="按住蓄力，松开拔刀"><span class="wedge"></span><strong><svg viewBox="0 0 48 48"><path fill="#bf4333" d="M2 38L26 22 30 27 5 43Z"/><path fill="#fff2cb" d="M11 33Q27 23 45 4Q40 19 13 36Z"/><path fill="#ffa42c" d="M14 29L23 39 20 40 12 30Z"/><path fill="#fff7df" d="M27 5L30 15 40 16 30 18 28 28 25 18 15 17 25 14Z"/></svg></strong><div><b>拔刀</b><small>右键 / K</small><div class="slots"><i></i></div></div></button>
+        <button id="dash" data-act="dash" aria-label="冲刺或折返"><span class="wedge"></span><strong></strong><div><b>冲刺</b><small>SPACE</small><div class="slots"><i></i><i></i></div></div></button>
+        <button id="skill" data-act="skill" aria-label="逆潮，聚敌消弹"><span class="wedge"></span><strong><svg viewBox="0 0 48 48"><path fill="#348fc7" d="M37 11Q11 11 12 26Q13 38 33 31Q7 46 4 28Q3 13 37 11Z"/><path fill="#73faf8" d="M3 29Q13 45 34 30Q46 18 23 17Q49 9 45 26Q36 46 10 39Z"/><path fill="#fff8de" d="M6 30Q9 8 44 13Q16 4 6 21ZM23 11L26 22 36 24 26 26 23 36 21 26 11 24 21 22Z"/></svg></strong><div><b>逆潮</b><small>E</small><div class="slots"><i></i></div></div></button>
+        <button id="art0" data-act="art0" aria-label="主战技"><span class="wedge"></span><strong></strong><div><b></b><small></small><div class="slots"><i></i></div></div></button>
+        <button id="art1" data-act="art1" aria-label="副战技"><span class="wedge"></span><strong></strong><div><b></b><small></small><div class="slots"><i></i></div></div></button>
+        <button id="vent" data-act="vent" aria-label="奥义千羽"><span class="wedge"></span><strong></strong><div><b>千羽</b><small>Q</small><div class="slots"><i></i></div></div></button>
+      </div>
+      <button id="district" data-act="chart" title="街区地图 G" aria-expanded="false"><i></i><b></b><small></small><em></em><span>G</span></button>
+      <div id="chart" hidden aria-label="附近九个街区"></div>
+      <button id="practice" data-act="practice" hidden>呼叫猎群 <small>F</small></button>
+      <button id="tryBranch" data-act="training" hidden>更换招式 <small>B</small></button>
+      <div id="mastery"></div>
+      <div id="combo"><small>连破</small><b></b><i></i></div>
+      <div id="hint"></div>
+      <div id="boss" hidden><div><b>吞城者</b><span id="armor"></span></div><div class="life"><i></i></div></div>
+      <div id="stick" hidden><i></i></div>
+    </section>
+    <div id="tools" hidden><button data-act="mute" aria-label="开关声音" title="开关声音 M"></button><button data-act="pause" aria-label="暂停" title="暂停 Esc"></button></div>
+    <div id="panel"></div>
+  </div>
+  <div id="boot"><div><strong>末日潮汐</strong><small>AFTERTIDE</small></div><span id="loading">正在装载战场</span></div>
+</main>
+<script type="module" src="./src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+docs/** linguist-generated=true
+art/anim.json linguist-generated=true
+*.glb binary
+*.flac binary
+*.webp binary

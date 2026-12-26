@@ -1,0 +1,6 @@
+node_modules/
+dist/
+temp/
+release/
+verification/aftertide/
+.DS_Store
