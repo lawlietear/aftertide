@@ -50,7 +50,16 @@ try{
    await p.waitForTimeout(820)
    await press('#skill','e')
    for(let j=0;j<32&&!await p.locator('.offers').isVisible();j++){
-     await press('#attack','j')
+     // XP may cross the upgrade threshold between the HUD probe and
+     // WebKit's tap actionability checks. Only accept an actual draft.
+     if(touch){
+       try{await p.locator('#attack').tap({timeout:1250})}
+       catch(err){
+         if(!await p.locator('.offers').isVisible())throw err
+         console.log('Draft opened during the attempted next tap')
+         break
+       }
+     }else await p.keyboard.press('j')
      await p.waitForTimeout(293)
      if(j===1)await p.screenshot({path:base+'screens/'+name+'-action.png'})
    }

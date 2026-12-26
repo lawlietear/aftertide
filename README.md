@@ -69,5 +69,6 @@ npm run web
 - `npm run web` 生成相对路径的 `docs/`，GitHub Pages 从 main 分支的这个目录发布。
 - 修改模型或动作后，先执行 `npm run rig` 更新 GLB 和图集，再测试构建。运行时美术和音效已随源码提供。
 - 完成网页构建后，可用 `node verification/web.mjs` 在本机 Chrome 中测试网页。生成离线文件后，运行 `node verification/mobile.mjs` 检查触控，运行 `node verification/drill.mjs` 检查六式连携。
+- 复测性能可运行 `node verification/bench.mjs`、`node verification/transfer.mjs` 和 `node verification/endurance.mjs`。结果位于 `verification/aftertide/`，分别记录 64 敌场景耗时、残影纹理上传量和跨区资源回收情况。
 
 [Three.js 与字体许可](docs/credits.txt)　·　[角色模型](rig/Rin-Aftertide.glb)
