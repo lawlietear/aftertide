@@ -1,6 +1,6 @@
 # 末日潮汐　AFTERTIDE
 
-**[打开网页，直接试玩](https://lawlietear.github.io/aftertide/)**　·　0.6.4　·　单人动作肉鸽　·　键鼠与触控
+**[打开网页，直接试玩](https://lawlietear.github.io/aftertide/)**　·　0.6.5　·　单人动作肉鸽　·　键鼠与触控
 
 [![凛站在潮汐城的落日下。点击试玩末日潮汐](public/cover.jpg)](https://lawlietear.github.io/aftertide/)
 

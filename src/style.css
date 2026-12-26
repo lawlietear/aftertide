@@ -26,16 +26,16 @@ em,b,strong,small{font-style:normal}
 #boot:after{content:"";height:3px;min-width:min(338px,78vw);background:linear-gradient(90deg,#ff4925,#ffdb7c) left center/calc(var(--ready,0)*100%) 100% no-repeat,#66708367;transition:background-size .18s}
 #boot:has(button):after{display:none}
 #poster{background:#0b1019;overflow:hidden}
-#cover{position:absolute;inset:-2%;background:var(--stillwater) 60% center/cover no-repeat;animation:zoom 24s ease-in-out infinite alternate}
+#cover{position:absolute;inset:0;background:var(--stillwater) 48% 10%/cover no-repeat;transform-origin:65% 26%;animation:zoom 24s ease-in-out infinite alternate}
 @keyframes zoom{from{transform:scale(1)}to{transform:scale(1.045) translate(-.38%,.16%)}}
-#poster .smoke{position:absolute;inset:0;background:linear-gradient(90deg,#0209169c,#0310194f 33%,transparent 57%),linear-gradient(0deg,#040713bf,transparent 19%);box-shadow:inset 0 0 12vmin 1vmin #01060b72}
-#ash{position:absolute;inset:0;pointer-events:none;overflow:hidden;mask-image:radial-gradient(ellipse 15% 25% at 61% 16%,transparent 47%,#000 100%)}
+#poster .smoke{position:absolute;inset:0;background:linear-gradient(90deg,#030c179c,#06142177 34%,transparent 56%),linear-gradient(0deg,#040713bf,transparent 19%);box-shadow:inset 0 0 12vmin 1vmin #01060b72}
+#ash{position:absolute;inset:0;pointer-events:none;overflow:hidden;mask-image:radial-gradient(ellipse 21% 32% at 65% 26%,transparent 54%,#000 100%)}
 #ash i{position:absolute;display:block;width:11px;height:6px;border-radius:95% 0 90% 0;background:linear-gradient(33deg,#981c37,#f44648 69%,#ffd79d);animation:drift 6s ease-in-out infinite;opacity:0}
 #ash i:nth-child(3n){background:#fff5ddaa;filter:blur(.8px);width:5px;height:4px}
 @keyframes drift{0%{opacity:0;transform:translate(-18vw,-32vh) rotate(-55deg)}20%,60%{opacity:.93}46%{transform:translate(-3vw,-7vh) rotate(137deg) scaleY(.23)}100%{opacity:0;transform:translate(17vw,21vh) rotate(305deg)}}
 .home{position:absolute;left:7.2%;top:50%;width:522px;transform:translateY(-51%);padding-top:2px;animation:slide .43s ease-out both}
 @keyframes slide{from{opacity:0;margin-left:-22px}to{opacity:1;margin-left:0}}
-.logo{width:584px;height:195px;margin:-22px 0 -13px -23px;background:var(--logo) center/contain no-repeat;color:transparent;transform:none;filter:drop-shadow(2px 4px 4px #090b13ba)}
+.logo{width:526px;height:176px;margin:-22px 0 -13px -23px;background:var(--logo) center/contain no-repeat;color:transparent;transform:none;filter:drop-shadow(2px 4px 4px #090b13ba)}
 .brand{display:flex;align-items:center;font:900 25px/1 var(--slab);letter-spacing:.38em;color:#fff5e5;margin:0 0 0 1px;width:398px;gap:14px}
 .brand:after{content:"";height:7px;background:repeating-linear-gradient(-61deg,#fd4d41 0 4px,transparent 4px 7px);flex:1}
 .home .sub{display:flex;align-items:center;gap:13px;margin:43px 0 14px;color:#ebeff3;font-weight:600;font-size:15px;letter-spacing:.16em}
@@ -65,7 +65,7 @@ svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 #hud{background:linear-gradient(to bottom,#05071284,transparent 16%,transparent 79%,#02051188);font-variant-numeric:tabular-nums}
 .health{position:absolute;top:23px;left:27px;display:flex;align-items:center;isolation:isolate}
 .idphoto{width:71px;height:71px;background:var(--orange);clip-path:polygon(12% 0,100% 0,88% 100%,0 100%)}
-.idphoto:after{content:'';position:absolute;inset:3px 0 0 2px;width:67px;height:65px;background:var(--stillwater) 62.5% 6.6% / 538% auto;clip-path:inherit}
+.idphoto:after{content:'';position:absolute;inset:3px 0 0 2px;width:67px;height:65px;background:var(--stillwater) 69% 15% / 419% auto;clip-path:inherit}
 .vital{margin-left:-4px;width:229px;transform:skewX(-7deg);z-index:-1}
 .healthText{height:28px;display:flex;align-items:baseline;gap:10px;text-shadow:1px 2px 3px #020410;font-size:16px;padding:0 8px 0 10px}
 .healthText strong{font-size:19px;font-weight:900}
@@ -248,10 +248,11 @@ input[type=checkbox]{accent-color:var(--orange);width:19px;height:19px;cursor:po
 /* The vignette stays clear behind the body. Commands are gathered at
    the two lower corners, leaving the central mouse lane unobstructed. */
 .sigil{display:inline-block;width:34px;height:34px;flex-shrink:0;background:var(--relics) no-repeat;background-size:300% 200%}
-.cornerMenu{position:absolute;top:29px;right:37px;display:flex;gap:9px}
+.cornerMenu{position:absolute;top:26px;right:17px;display:flex;gap:9px}
 .cornerMenu button,.scout{display:flex;align-items:center;justify-content:center;gap:9px;padding:11px 18px;color:#fff4df;border:1px solid #cbd7e538;background:#070e1dab;font-size:15px;font-weight:760}
 .cornerMenu button:hover,.scout:hover{border-color:#ffd289;background:#161e2ee0}
 .cornerMenu svg,.scout svg{color:#ffb867}
+@media (max-aspect-ratio:17/10){.cornerMenu{left:7.2%;right:auto}}
 .depart{display:flex;align-items:stretch;gap:9px;width:434px}
 .depart .mainButton{width:272px;white-space:nowrap;gap:12px;padding-left:26px;padding-right:24px}
 .scout{background:linear-gradient(107deg,#243243db,#101925dd);border:none;min-width:147px;font-size:18px;clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0% 100%)}
@@ -390,9 +391,10 @@ button.moveChoice:hover,button.moveChoice[aria-pressed=true]{background:#3d3342;
 .specimen p{font-size:13px;margin-top:4px;line-height:1.53}
 
 @media (max-aspect-ratio:1/1){
-  #cover{background-position:61% 50%}
+  #cover{background-position:62% 22%}
+  #ash{mask-image:radial-gradient(ellipse 48% 28% at 55% 25%,transparent 62%,#000 100%)}
   .home{top:61%}
-  #poster .smoke{background:linear-gradient(90deg,#010717d9,#01071770 61%,transparent)}
+  #poster .smoke{background:linear-gradient(90deg,#010717be,#01071770 39%,transparent 68%)}
 }
 @media (pointer:fine){
   .skills{right:27px;pointer-events:none}
@@ -470,7 +472,7 @@ button.moveChoice:hover,button.moveChoice[aria-pressed=true]{background:#3d3342;
   .modal label,.modal .desc,.modal .mini,.modal .deployed span,.modal .link{font-size:19px}
   .modal:has(dl){width:min(88%,1200px)}
   .modal .ghost,.modal .mainButton{min-height:61px}
-  #cover{background-position:60% 31%}
+
   .modal dl dd,.modal dl dt,.modal:has(dl) .desc{font-size:19px;line-height:1.37}
   .modal dl dt{min-width:196px}
   .card{width:320px}
@@ -478,13 +480,14 @@ button.moveChoice:hover,button.moveChoice[aria-pressed=true]{background:#3d3342;
   .card p,.card.branch p,.card.branch small,.modScreen .footer,.modScreen .study,.card small{font-size:18px}
 }
 @media (pointer:coarse) and (max-aspect-ratio:4/5){
+  #cover{background-position:68% 22%}
   .home{left:7%;top:66%}
-  #poster .smoke{background:linear-gradient(0deg,#04091cf7 7%,#0711217d 56%,transparent 87%)}
+  #poster .smoke{background:linear-gradient(0deg,#04091cf7 7%,#0711218a 45%,transparent 64%)}
   .home .mainButton,.home .scout{min-height:77px;font-size:23px;white-space:nowrap}
   .home .scout{padding:10px;min-width:157px}
   .home .side button,.currentKit strong,.currentKit span{font-size:19px}
   .currentKit{width:430px}
-  .cornerMenu{top:23px;right:22px}
+  .cornerMenu{top:23px;left:7%}
   .cornerMenu button{font-size:19px;min-height:59px}
   .highScore{bottom:62px;font-size:19px}
   .highScore em{font-size:24px}
