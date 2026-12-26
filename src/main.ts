@@ -1,6 +1,7 @@
 import './style.css'
 import {loadAssets} from './assets.ts'
 import {Run} from './run.ts'
+import {Drill} from './drill.ts'
 import {isTab} from './hangar.ts'
 import {settleRefuge} from './refuge.ts'
 import type {ArtId} from './arts.ts'
@@ -65,9 +66,10 @@ class Session {
     const {refuge,best,victories}=preferences(this.prefs)
     Object.assign(this.prefs,{refuge,best,victories})
   }
-  start(tour=false){
+  start(tour=false,trial=-1){
     this.refreshProgress()
-    this.game=new Run(Date.now()>>>0,tour,this.prefs)
+    this.game=trial>=0?new Drill(this.prefs,trial,innerWidth<innerHeight):new Run(Date.now()>>>0,tour,this.prefs)
+    this.ui.chart(this.game,false)
     this.ui.settlement=undefined
     // The view inherits the simulation's collections and read-only getters.
     // It owns only a sub-frame player pose. It never runs a combat step.
@@ -92,7 +94,10 @@ class Session {
   private action(name:string){
     this.soundInit()
     if(!['dash','vent','attack','skill','art0','art1'].includes(name))this.mix.tap()
-    if(isTab(name)){this.show(name);return}
+    if(isTab(name)){
+      if(this.mode==='paused')this.mix.play('')
+      this.show(name);return
+    }
     switch(name){
       case 'start':this.start();break
       case 'tour':this.start(true);break
@@ -102,7 +107,12 @@ class Session {
         else if(this.mode==='training')this.leaveTrial()
         break
       case 'art0':case 'art1':this.queueArt(name==='art0'?0:1,true);break
-      case 'practice':if(this.mode==='playing')this.game.practice();break
+      case 'practice':
+        if(this.mode==='playing'){
+          if(this.game instanceof Drill)this.start(true,this.game.testBranch)
+          else this.game.practice()
+        }
+        break
       case 'guide':this.show('guide');break
       case 'settings':this.show('settings');break
       case 'home':this.mix.play('');this.show('home');break
@@ -128,6 +138,11 @@ class Session {
     }
   }
   private leaveTrial(i?:number){
+    if(i!==undefined&&(this.mode==='school'||this.game instanceof Drill)){
+      this.soundInit()
+      this.start(true,i)
+      return
+    }
     if(i!==undefined)this.game.tryBranch(i)
     this.last=performance.now()
     this.show('playing')
@@ -152,6 +167,10 @@ class Session {
     if(k==='KeyB'){
       if(this.mode==='home'){this.action('loadout');return}
       if(this.game.tour&&(this.mode==='playing'||this.mode==='training')){this.action('training');return}
+    }
+    if(this.mode==='school'&&/^Digit[1-6]$/.test(k)){
+      this.leaveTrial(+k.slice(-1)-1)
+      return
     }
     if(this.mode==='training'){
       if(k==='Escape'||k==='KeyP')this.leaveTrial()
@@ -240,7 +259,7 @@ class Session {
       if(!b||b.disabled)return
       b.blur()
       if(b.dataset.buy!==undefined||b.dataset.refund!==undefined)this.refreshProgress()
-      if(this.mode==='training'&&b.dataset.trial!==undefined)this.leaveTrial(+b.dataset.trial)
+      if((this.mode==='training'||this.mode==='school')&&b.dataset.trial!==undefined)this.leaveTrial(+b.dataset.trial)
       else if(isTab(this.mode)&&this.ui.hangar.use(b)){
         if(b.dataset.hand===undefined)savePrefs(this.prefs,b.dataset.art!==undefined?'pair':b.dataset.pressure!==undefined?'pressure':'refuge')
         this.mix.tap();this.ui.show(this.mode,this.game)

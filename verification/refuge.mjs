@@ -8,7 +8,7 @@ const report=(extra={})=>({
 const fresh=readRefuge()
 assert.deepEqual(fresh,{crystals:0,ranks:[0,0,0,0,0],codex:[],achievements:[],highestClear:0})
 assert.notEqual(fresh.ranks,readRefuge().ranks)
-assert.deepEqual(readRefuge({crystals:-5,ranks:[1,null,7,3],codex:[7,7,3,9,-1,'2'],
+assert.deepEqual(readRefuge({crystals:-5,ranks:[1,null,7,3],codex:[7,7,3,10,-1,'2'],
   achievements:['chain','bad','chain'],highestClear:3}),
 {crystals:0,ranks:[1,0,0,3,0],codex:[3,7],achievements:['chain'],highestClear:0})
 assert.deepEqual(readRefuge({effects:.5,best:210,victories:2}),fresh)
@@ -67,7 +67,7 @@ for(const [kills,boxes,earned] of [[10,0,1],[39,0,1],[40,0,2],[70,0,3],[160,2,8]
 console.log('巡游、放弃、待机及越级无收入，击破与空投收益有上限')
 
 const first=settleRefuge(fresh,report({kills:70,record:30,counters:5,fullDraws:5,
-  discoveries:new Set([0,2,7,9])}),0)
+  discoveries:new Set([0,2,7,10])}),0)
 assert.deepEqual(first.achievements,['chain','forms'])
 assert.deepEqual(first.newKinds,[0,2,7])
 assert.equal(first.earned,11)
@@ -81,6 +81,13 @@ assert.deepEqual(catalog.achievements,['codex'])
 assert.equal(catalog.earned,5)
 assert.deepEqual(catalog.refuge.codex,[0,1,2,3,4,5,6,7,8])
 assert.deepEqual(readRefuge(JSON.parse(JSON.stringify(catalog.refuge))),catalog.refuge)
+const winch=settleRefuge(catalog.refuge,report({kills:1,discoveries:[9]}),0)
+assert.deepEqual(winch.newKinds,[9])
+assert.equal(winch.refuge.codex.length,10)
+assert.equal(winch.earned,0)
+assert.deepEqual(winch.achievements,[])
+assert.deepEqual(readRefuge(JSON.parse(JSON.stringify(winch.refuge))),winch.refuge)
+assert.deepEqual(settleRefuge(fresh,report({kills:10,discoveries:winch.refuge.codex}),0).achievements,['codex'])
 assert.deepEqual(achievements.map(a=>a.reward),[5,4,4,5])
 console.log('图鉴跨局去重，成就满足时只发一次，普通战斗收益按每局独立计算')
 

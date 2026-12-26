@@ -3,6 +3,8 @@ import {builds,pressures,type Loadout,type Run} from './run.ts'
 import {foeDefs} from './combat.ts'
 import {pose} from './pose.ts'
 import {art} from './assets.ts'
+import {Drill} from './drill.ts'
+import {foeModel} from './shared.ts'
 import {branches,practiceGoals,schoolPractice} from './odachi.ts'
 import {facilities,facilityCosts,unlockedPressure,achievements,raiseFacility,resetFacilities,type FacilityId,type Pressure} from './refuge.ts'
 
@@ -19,9 +21,10 @@ const threatTips=[
   '巨眼定向射出长束凝光。离开红线，或在亮起时上挑打断。',
   '侧行绕后，冲近后向前合螯。绕到背面，与落点保持距离。',
   '触腕拍击外圈。进入内圈贴身进攻，击败它会强化一个战技。',
-  '橙色刺囊会膨胀自爆。直接命中可将它斩飞，撞进敌群引爆。'
+  '橙色刺囊会膨胀自爆。直接命中可将它斩飞，撞进敌群引爆。',
+  '守在后两次空投旁。冲刺断缆可夺箱，也可避开脉冲进黄圈。'
 ]
-const family=['机械群','追猎者','远射','重甲','首领','凝视','伏击','深海精英','反制']
+const family=['机械群','追猎者','远射','重甲','首领','凝视','伏击','深海精英','反制','守匣者']
 export function sigil(i:number){
   return '<i class="sigil" aria-hidden="true" style="background-position:'+i%3*50+'% '+Math.floor(i/3)*100+'%"></i>'
 }
@@ -69,14 +72,15 @@ function installations({refuge:r}:Loadout){
     <div class="awards">${badges}</div></div>`
 }
 export function schools(g?:Run,touch=false){
-  const active=!!g
-  return `<p class="schoolIntro">${active?touch?'点任意招式试用，回场后点「呼叫猎群」引敌。':'选择任意招式立即试用。按 F 引敌，按 B 再次换招。':'选到对应刀法后，通过命中积累熟练度。每条路线可进化一次，选一招保留至本局结束。'}</p>
+  const guide=!g?(touch?'点招式进入靶场。':'点招式或按 1–6 进入靶场。')+'正式作战中，命中练满熟练度后每门任选一式。':
+    g instanceof Drill?'选招切换练习。命中靶机蓄刀印，随后用任一战技完成连携。':
+    touch?'点招式试用，回场后点「呼叫猎群」引敌。':'选择任意招式立即试用。按 F 引敌，按 B 再次换招。'
+  return `<p class="schoolIntro">${guide}</p>
     <div class="schoolRow">${builds.map((b,k)=>{
       const moves=branches.map((x,j)=>{
         if(x.school!==k)return ''
-        const tag=active?'button':'article'
-        return `<${tag} class="moveChoice" ${g?'data-trial="'+j+'" aria-pressed="'+(j===g.testBranch)+'"':''}>
-        <b>${active&&!touch?(j+1)+'　':''}${x.name}</b><em>${x.command}</em><p>${x.tip}</p></${tag}>`
+        return `<button class="moveChoice" data-trial="${j}" aria-pressed="${j===g?.testBranch}">
+        <b>${touch?'':(j+1)+'　'}${x.name}</b>${g?'':'<span class="trainLink">试招 ↗</span>'}<em>${x.command}</em><p>${x.tip}</p></button>`
       }).join('')
       return `<section class="school" style="--tone:${b.color}">
         <div class="schoolHead"><i class="part art ${b.action}"></i><h3>${b.name}</h3><em>熟练度 ${practiceGoals[k]}</em></div>
@@ -87,7 +91,7 @@ function codex({refuge}:Loadout){
   const cards=foeDefs.map((f,i)=>{
     const found=refuge.codex.includes(i)
     return `<div class="specimen ${found?'found':''}">
-      <div class="catalog"><span>NO. 0${i+1}</span><em>${found?'已收录':family[i]}</em></div>
+      <div class="catalog"><span>NO. ${String(i+1).padStart(2,'0')}</span><em>${found?'已收录':family[i]}</em></div>
       <canvas width="108" height="98" data-foe="${i}" aria-label="${f.name}"></canvas>
       <h3>${f.name}</h3><p>${threatTips[i]}</p></div>`
   }).join('')
@@ -101,7 +105,7 @@ export class Hangar{
   constructor(data:Loadout){this.data=data}
   page(page:Tab){
     const buttons=tabs.map((id,k)=>'<button data-act="'+id+'" aria-pressed="'+(page===id)+'">'+tabNames[k]+'</button>').join('')
-    const body=page==='loadout'?equipment(this.data,this.slot,this.touch):page==='refuge'?installations(this.data):page==='bestiary'?codex(this.data):schools()
+    const body=page==='loadout'?equipment(this.data,this.slot,this.touch):page==='refuge'?installations(this.data):page==='bestiary'?codex(this.data):schools(undefined,this.touch)
     return `<div class="veil haven"><article><header><div class="eyebrow">AFTERTIDE　/　K–07</div>
        <nav>${buttons}</nav><div class="crystal">${sigil(5)}<b>${this.data.refuge.crystals}</b> 潮晶</div></header>
        <section class="inside">${body}</section>
@@ -133,7 +137,7 @@ export class Hangar{
     const phase=t%24
     for(const canvas of panel.querySelectorAll<HTMLCanvasElement>('canvas[data-foe]')){
       const i=Number(canvas.dataset.foe),threat=phase>=16
-      const model=i===4&&t%48>=24?9:i
+      const model=foeModel(i,i===4&&t%48>=24)
       const f=pose((threat?'w':'m')+model,threat?(phase-16)/7:phase/8,.25)
       const [x,y,w,h]=f.box,k=Math.min(1.6,90/w,85/h)
       const c=canvas.getContext('2d')!

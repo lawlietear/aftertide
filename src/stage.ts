@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {clamp,mix,sin,unitScale,type P,type View,type Glow} from './shared.ts'
+import {clamp,mix,sin,unitScale,foeModel,type P,type View,type Glow} from './shared.ts'
 import {pose,art,atlas,type Pose} from './assets.ts'
 import {Performer,bodySize} from './performer.ts'
 import {Streamers} from './cloth.ts'
@@ -195,7 +195,7 @@ export class Stage {
       if(sweep===1)break
       const u=this.project(e)
       if(e.hp<=0||u.x< -220||u.y< -30||u.x>this.width+220||u.y>1040)continue
-      const model=e.changed?9:e.kind
+      const model=foeModel(e.kind,e.changed)
       const f=e.react>0?pose(e.reaction+model,1-e.react/e.duration,e.angle)
         :e.wind>0?pose('w'+model,1-e.wind/e.windMax,e.angle):pose('m'+model,e.moving,e.angle)
       const size=unitScale[model],op=clamp(e.spawn*5)*clamp((e.y-v.p.y+772)/154)*(1-sweep)

@@ -1,5 +1,5 @@
 // Local +X is forward, +Y is up. The solid lobes overlap their hinges.
-import {V,point,s,c,loft,oval,wedge,bone,turn,orient,ik,colors,ramps} from './mesh.mjs'
+import {V,point,s,c,loft,oval,wedge,box,tube,bone,turn,orient,ik,colors,ramps} from './mesh.mjs'
 
 // The bake imports these pigments before the first software rasterizer is created.
 const pigments={
@@ -290,6 +290,89 @@ function abyssMother(){
     floor(root)
   }
   return {root,head,pose:(a,u)=>animate(a,u),recoil:(style,t)=>animate(t*1.34,0,pulse(t,style),style)}
+}
+
+// A salvage winch carried as a shell. Both flanges and the spiral of
+// cable turn on one axle. The siphon opens inside the crown before a pulse.
+export function winchSnail(){
+  const root=bone(null,'winch_snail'),mantle=bone(root,'mantle',[0,16,0])
+  const head=bone(mantle,'siphon',[13,1,0]),drum=bone(mantle,'shell',[-6.5,9,0])
+  loft(mantle,'abyssIndigo',[[-10,12,8,1],[-7,19,12,2],[1,21,13],[9,14,10,-3]],12)
+  oval(mantle,'abyssFringe',[7,-5,0],[15,6,12],null,12)
+  // The cast iron housing, brass rims, and a strand buried in the shell.
+  tube(drum,'iron',[0,0,0],16.1,16.1,19,[90,0,0],14)
+  for(let j=0;j<9;j++){
+    const a=j*2*pi/9
+    box(drum,'steel',[c(a)*16.3,s(a)*16.3,0],[1.2,3.8,15],[0,0,j*40])
+    for(const h of sides){
+      box(drum,j%3===0?'gold':'oxide',[c(a)*17.2,s(a)*17.2,3.4*h],[1.2,2.1,7.8],[h*24,0,j*40])
+    }
+  }
+  const spurs=[]
+  for(const h of sides){
+    tube(drum,'oxide',[0,0,10*h],18.3,18.3,3.8,[90,0,0],12)
+    tube(drum,'brocade',[0,0,12*h],16.6,16.6,1.2,[90,0,0],11)
+    tube(drum,'abyssIndigo',[0,0,12.5*h],14.8,14.8,1.8,[90,0,0],13)
+    const points=Array.from({length:22},(_,j)=>{
+      const a=j*.42-.94,r=14.6-j*.56
+      return [c(a)*r,s(a)*r,13.37*h]
+    })
+    for(let j=1;j<points.length;j++){
+      const a=V(...points[j-1]),b=V(...points[j]),v=b.clone().sub(a)
+      const winding=tube(drum,j<6?'clawIvory':j<14?'abyssFringe':'ice',a.lerp(b,.5).toArray(),1.7,1.84,v.length()+.68,null,7)
+      winding.quaternion.setFromUnitVectors(V(0,1,0),v.normalize())
+    }
+    tube(drum,'rubber',[0,0,14*h],3.4,3.4,2.6,[90,0,0])
+    tube(drum,'gold',[0,0,15.5*h],1.86,1.86,1.3,[90,0,0])
+    for(let j=0;j<6;j++){
+      const a=j*pi/3
+      box(drum,'iron',[c(a)*17.8,s(a)*17.8,10*h],[3.5,4.8,4.8],[0,0,j*60])
+      box(drum,'chrome',[c(a)*17.7,s(a)*17.7,12.6*h],[1.7,2.1,1.3],[0,0,j*60])
+    }
+    for(let j=0;j<3;j++){
+      const joint=bone(mantle,'spine_'+h+'_'+j,[-15-j*2,11-j*3,6*h])
+      wedge(joint,'teal',[0,0,0],[-10,11-j*4,7*h],5,3.6)
+      wedge(joint,'clawIvory',[-6,6-j*2,4*h],[-18+j,18-j*6,(10+j)*h],3.4,1.5)
+      spurs.push({joint,h,j})
+    }
+  }
+  oval(head,'crownShell',[3,0,0],[10,10,11],null,12)
+  const pupil=bone(head,'beacon',[10,0,0])
+  oval(pupil,'garnet',[0,0,0],[3.7,7,9],null,11)
+  oval(pupil,'hazard',[2.4,0,0],[3.8,6,7.4],null,12)
+  oval(pupil,'ink',[6.1,0,0],[1.2,5.3,1.47],null,8)
+  oval(pupil,'snow',[6.5,1.7,2.3],[1.4,1.5,1.4])
+  const jaws=[]
+  for(let j=0;j<7;j++){
+    const a=j*2*pi/7
+    const jaw=bone(head,'saw_'+j,[5,7*c(a),8*s(a)])
+    loft(jaw,'crownVein',[[-1,3.3,4.1],[3.6,4.2,4.6],[8,1.5,3.3,-2],[10.3,.4,1,-1]],8)
+    wedge(jaw,'clawIvory',[-.3,4,0],[4.9,13,0],2.4,1.8)
+    jaws.push({jaw,a})
+  }
+  const cords=Array.from({length:8},(_,j)=>{
+    const a=pi*.25*j+.23
+    const joints=tendril(mantle,'tow_'+j,[c(a)*12,-4,s(a)*9],[10,8,8,7,5],[4,3.6,2.9,2.2,1.4,.36],['teal','abyssIndigo','abyssFringe'])
+    return {a,joints}
+  })
+  function animate(t,u,hit=0,style=''){
+    const open=smooth(u),bob=s(t)
+    root.position.y=0
+    mantle.position.y=15.6+bob*1.15+open*2+hit*(style==='d'?-5:1.8)
+    turn(mantle,2*c(t),-4*s(t),1.8*bob-7*open+hit*(style==='u'?24:style==='d'?-21:-13))
+    turn(drum,0,0,7*bob+open*123-22*hit)
+    turn(head,4*c(t),-22+6*bob,open*19-4*bob)
+    pupil.scale.set(1,.78+.62*open+.12*c(2*t),1.07+.21*open)
+    for(const {joint,h,j} of spurs)turn(joint,7*h*s(t+j),0,10*bob-16*open)
+    for(const {jaw,a} of jaws)turn(jaw,a*deg+3*bob,0,-65+36*open+4*s(t+a))
+    for(const {a,joints} of cords)joints.forEach((joint,k)=>{
+      const r=12*s(t*2+a-k*.82)
+      if(!k)turn(joint,0,-a*deg,47+7*s(t+a)+open*9)
+      else turn(joint,5*c(t+a),r*.62,(k===1?27:k===2?24:k===3?22:32)+r+hit*7)
+    })
+    floor(root)
+  }
+  return {root,head,pose:(a,u)=>animate(a,u),recoil:(style,t)=>animate(t*1.7,0,pulse(t,style),style)}
 }
 
 export const abyssMachines=[tideEye,shoreClaw,abyssMother]

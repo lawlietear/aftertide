@@ -10,7 +10,7 @@ import {at,dir,dist,PI} from '../src/shared.ts'
 
 // Run with Node 24.21.0 and --experimental-strip-types. These controllers
 // emit the same discrete inputs as the normal entry point.
-const dt=1/120,worldLimit=260
+const dt=1/120,worldLimit=330
 const seeds=[110,247,509,1907]
 const players=[
   {id:'新手',think:.20,cut:.43,draw:2.7,dash:1.13,warning:.125,retreat:3,art:4,menu:.65},
@@ -184,7 +184,7 @@ function play(seed,experience,school,pressure,pair,grown){
   const player=controller(profile,school,experience)
   const links=[0,0,0]
   let hitStop=0,menus=0,bossStart=null,learned=null,evolved=null,learnLevel=null,evolveLevel=null,received=0
-  let bossOpen=0,breaks=0
+  let bossOpen=0,breaks=0,guarded=0,cables=0
   const finishHits={},hurtBy={}
   const landings={}
   const waves=[]
@@ -216,6 +216,8 @@ function play(seed,experience,school,pressure,pair,grown){
         hurtBy[g.lastHarm]=(hurtBy[g.lastHarm]??0)+e.value
       }
       if(e.name==='break')breaks++
+      if(e.name==='spawn'&&e.variant===9)guarded++
+      if(e.name==='cable')cables++
       if(e.name==='link')links[e.variant]++
       if(e.name==='finish'){
         finishHits[e.move]=(finishHits[e.move]??0)+(e.value??0)
@@ -232,7 +234,7 @@ function play(seed,experience,school,pressure,pair,grown){
     reachedBoss:bossStart!==null,bossSeconds:bossStart===null?null:rounded(g.time-bossStart),
     bossHP:g.boss?rounded(Math.max(0,g.boss.hp)/g.boss.max):null,bossOpen:rounded(bossOpen),breaks,
     learned:learned===null?null:rounded(learned),evolved:evolved===null?null:rounded(evolved),learnLevel,evolveLevel,
-    kills:g.kills,peakCombo:g.record,level:g.level,received,hp:g.p.hp,crystals:settled.earned,
+    guarded,cables,winchKill:g.discoveries.has(9),kills:g.kills,peakCombo:g.record,level:g.level,received,hp:g.p.hp,crystals:settled.earned,
     repeatCrystals:settled.combat+settled.clear,achievements:settled.achievements,
     attacks:g.attacks,draws:g.fullDraws,slides:g.counters,finishHits,landings,reverses:g.reverse,
     arts:[...g.castsBySlot],links,builtLinks:[4,5,6].map(i=>g.paired(i)),sealsUsed:g.sealsUsed,rebounds:g.rebounds,boxes:g.boxes,waves,hurtBy

@@ -1,7 +1,7 @@
 {
   "name": "aftertide",
   "private": true,
-  "version": "0.6.0",
+  "version": "0.6.1",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
@@ -9,7 +9,7 @@
     "rig": "node rig/export.mjs && node rig/bake.mjs",
     "build": "npm run check && vite build --base=./ && node tools/offline.mjs",
     "web": "npm run check && vite build --mode web --base=./ && node tools/offline.mjs --web",
-    "test": "node --experimental-strip-types --test --test-reporter=dot verification/rules.mjs verification/builds.mjs verification/refuge.mjs verification/arts.mjs verification/evolution.mjs verification/encounters.mjs verification/deep.mjs"
+    "test": "node --experimental-strip-types --test --test-reporter=dot verification/rules.mjs verification/builds.mjs verification/refuge.mjs verification/arts.mjs verification/evolution.mjs verification/encounters.mjs verification/deep.mjs verification/winch.mjs"
   },
   "dependencies": {
     "three": "0.186.1"

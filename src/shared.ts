@@ -14,7 +14,10 @@ export {separate as limit} from './blocks.ts'
 export const ICE='#6dfcff',AMBER='#ff9736',PINK='#ff335a',MINT='#90ffc4'
 export const ROSE='#ff2348',PEARL='#ffefd3'
 export const bodySize=1.55
-export const unitScale=[2.17,1.95,2.04,2.22,3.1,1.45,1.48,1.85,1.68,2.25]
+export const unitScale=[2.17,1.95,2.04,2.22,3.1,1.45,1.48,1.85,1.68,2.25,1.47]
+// The alternate boss occupies frame group 9. Archive and loot IDs are
+// species IDs, so the tenth species uses the next available group.
+export const foeModel=(kind:number,changed=false)=>changed?9:kind===9?10:kind
 export type Action='idle'|'run'|'dash'|'cut'|'rise'|'split'|'hurt'|'vent'|'glide'|'bank'|'coast'|'load'|'iai'|'skate'|'tide'|'salute'|Finisher
 export interface Unit extends P {
   angle:number;moving:number;action:Action;phase:number;flash:number
@@ -23,7 +26,7 @@ export interface Foe extends Unit{
   id:number;kind:number;hp:number;max:number;radius:number;stun:number;spawn:number
   wind:number;windMax:number;intent:number;target:P;speed:number;progress:number
   recoil:P;lock:number;step:number;slow:number;since:number
-  changed?:boolean;blocked?:boolean
+  changed?:boolean;blocked?:boolean;mooring?:P
   reaction:'h'|'u'|'d';react:number;duration:number;lift:number;air:number;push:number
 }
 export interface Player extends Unit {

@@ -168,7 +168,7 @@ export function outbreak(c:C,w:Stage,e:Cue,t:number){
  const k=1-f,p=w.screen(e,32)
  c.save();c.globalAlpha=clamp(k*1.5)
  if(e.name==='sight'){
-   const a=w.screen(e,58),b=w.screen(e.end!,24)
+   const a=w.screen(e,e.variant===9?23:58),b=w.screen(e.end!,e.variant===9?12:24)
    blade(c,a,b,k*23,'#fd1e56')
    spike(c,a,b,k*3,white)
    for(let i=0;i<9;i++){

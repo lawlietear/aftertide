@@ -3,8 +3,8 @@ import {Motion,density} from '../rig/motion.mjs'
 import {atlas,type Pose} from './pose.ts'
 import type {Player} from './shared.ts'
 
-// The main pose changes every frame. The five trail silhouettes only
-// upload when a new dash or glide sample enters the short history.
+// Current pose and five independent history layers. Capturing a new
+// afterimage touches one layer, even when the other four are still visible.
 const cell=atlas.cell*density
 const tile=cell*cell*4
 export {bodySize} from './shared.ts'
@@ -13,7 +13,7 @@ export class Performer{
   private data=new Uint8Array(tile)
   private history=new Uint8Array(tile*5)
   map=new T.DataTexture(this.data,cell,cell)
-  trails=new T.DataTexture(this.history,cell,cell*5)
+  trails=new T.DataArrayTexture(this.history,cell,cell,5)
   mask=document.createElement('canvas')
   private ink=this.mask.getContext('2d')!
   private image=this.ink.createImageData(cell,cell)
@@ -38,6 +38,7 @@ export class Performer{
   remember(){
     this.slot=this.slot%5+1
     this.history.set(this.data,(this.slot-1)*tile)
+    this.trails.addLayerUpdate(this.slot-1)
     this.trails.needsUpdate=true
     return this.slot+1
   }

@@ -1,3 +1,4 @@
+import {Drill} from './drill.ts'
 import {districts,blockW,blockH,localBlocks,type Block} from './blocks.ts'
 import {urls} from './assets.ts'
 import {Run,modules,bonds,builds,finale,names,timeText,pressures,firstEvolution,type Loadout} from './run.ts'
@@ -179,6 +180,12 @@ export class Interface{
     this.panel.replaceChildren()
     if(game){
       this.late='';this.schoolSig='?'
+      const lesson=g instanceof Drill
+      el('practice').firstChild!.nodeValue=lesson?'重练本式 ':'呼叫猎群 '
+      el('objective').classList.toggle('lesson',lesson)
+      this.hint.classList.toggle('lesson',lesson)
+      this.hint.classList.remove('complete')
+      el('objective').classList.remove('complete')
       g.kits.forEach((kit,i)=>{
         const b=el('art'+i),a=arts[kit.id]
         b.querySelector('strong')!.innerHTML=sigil(kit.id)
@@ -194,9 +201,9 @@ export class Interface{
     }
     if(mode==='training'){
       this.panel.innerHTML=`<div class="veil haven"><article class="dojo">
-        <header><h2>试刀巡游</h2><div class="eyebrow">K–07　/　PRACTICE</div></header>
+        <header><h2>${g instanceof Drill?'切换试招':'试刀巡游'}</h2><div class="eyebrow">K–07　/　PRACTICE</div></header>
         <section class="inside">${schools(g,this.pointerCoarse)}</section>
-        <footer><button data-trial="-1" class="link">${this.pointerCoarse?'':'0　'}基础刀术</button><button class="mainButton" data-act="training">继续巡游</button></footer></article></div>`
+        <footer><button data-trial="-1" class="link">${this.pointerCoarse?'':'0　'}${g instanceof Drill?'自由巡游':'基础刀术'}</button><button class="mainButton" data-act="training">${g instanceof Drill?'继续练习':'继续巡游'}</button></footer></article></div>`
       return
     }
     if(mode==='home'){
@@ -210,10 +217,10 @@ export class Interface{
         </section>
         <div class="cornerMenu"><button data-act="guide">${icon('guide')}作战指南</button><button data-act="settings">${icon('gear')}设置</button></div>
         ${this.prefs.best?'<span class="highScore">最高击破 <em>'+this.prefs.best+'</em> 撤离成功 <em>'+this.prefs.victories+'</em></span>':''}
-        <div class="buildtag">${sessionOnly?'无法写入存档，进度仅在本页有效':'AFTERTIDE　/　0.6'}</div>`
+        <div class="buildtag">${sessionOnly?'无法写入存档，进度仅在本页有效':'AFTERTIDE　/　0.6.1'}</div>`
     }else if(mode==='guide'){
       this.panel.innerHTML=scene(`<div class="eyebrow">K–07　 /　 FIELD MANUAL</div><h2>作战指南</h2>
-        <p class="desc">手动出刀，穿过三波异潮，击毁吞城者。${this.pointerCoarse?'先在试刀巡游里换招、引敌。':'T 巡游，F 引敌，B 换招。'}</p>
+        <p class="desc">手动出刀，穿过三波异潮，击毁吞城者。${this.pointerCoarse?'点太刀谱里的招式可练习。':'太刀谱里点招式可练习。T 巡游，F 引敌。'}</p>
         <dl>
         <div><dt>移动 · 瞄准</dt><dd>${this.pointerCoarse?'左侧拖动移动，右侧点敌人定向出刀。也可以用摇杆定向，点连斩。轻点地名找空投、渊母和首领。':'WASD 移动。刃形指针定向，移到身上保留原方向。用 J、K 时按移动方向出刀。G 找空投、渊母和首领。'}</dd></div>
         <div><dt>${this.pointerCoarse?'点按 · 连斩':'左键 / J · 连斩'}</dt><dd>每按一次出一刀，连续三次下斩、上挑、回旋。疾行中急转再出刀，可接滑步斩。</dd></div>
@@ -221,7 +228,7 @@ export class Interface{
         <div><dt>${this.pointerCoarse?'冲刺 · 折返':'空格 · 闪避'}</dt><dd>${this.pointerCoarse?'冲刺穿身，点折返返回橙色印记，消弹并击碎全部护甲。':'换方向再按空格可消耗一格继续冲刺。按 Shift 或松开方向再按空格，折返消弹、破甲。'}</dd></div>
         <div><dt>${this.pointerCoarse?'逆潮 · 千羽':'E 逆潮 · Q 千羽'}</dt><dd>逆潮清除近处子弹，把周围小怪拉回刀下，冷却 5 秒。储能满后施展千羽，连斩五次，强化武器 5 秒。</dd></div>
         <div><dt>${this.pointerCoarse?'战技':'R / C · 战技'}</dt><dd>主界面可装配两个战技。击破渊母依次强化主、副战技。进化招式命中蓄一枚刀印，下次战技变招。${this.pointerCoarse?'触控按移动方向施放。':'R、C 朝鼠标方向，L、I 按移动方向。'}</dd></div>
-        <div><dt>零件 · 改装</dt><dd>拾取青色零件升级。首轮选刀法，后续可兼修，命中练满熟练度再选进化。黄圈回收黑匣。</dd></div>
+        <div><dt>零件 · 改装</dt><dd>拾取青色零件升级。首轮选刀法，后续可兼修，命中练满熟练度再选进化。进黄圈回收黑匣，或冲刺截断青缆。</dd></div>
         </dl>
         <div class="footer">${other('home','返回')}${primary('start','开始作战')}</div>`)
     }else if(mode==='settings'){
@@ -230,7 +237,7 @@ export class Interface{
       this.panel.innerHTML=scene(`<div class="eyebrow">K–07　 /　 PAUSE</div><h2>作战暂停</h2>
       <div class="deployed">${g.kits.map((kit,i)=>'<span>'+sigil(kit.id)+(i?'C　':'R　')+arts[kit.id].name+(kit.rank?' · 强化':'')+'<small>刀印 · '+arts[kit.id].seal+'</small></span>').join('')}</div>
       ${this.gear(g)}<p class="mini">${this.tutorial(g)}</p>${this.controls()}
-      <div class="pauseActions"><button class="link" data-act="exit">返回标题</button>${primary('pause','继续作战')}</div>`)
+      <div class="pauseActions">${g instanceof Drill?'<button class="link" data-act="school">返回太刀谱</button>':'<button class="link" data-act="exit">返回标题</button>'}${primary('pause',g instanceof Drill?'继续练习':'继续作战')}</div>`)
     }else if(mode==='pick')this.cards(g)
     else if(mode==='end'){
       this.panel.innerHTML='<div class="ending'+(win?' dawn':'')+'"><h2>'+(win?'黑潮退去':'信号中断')+'</h2><b>'+(win?'TIDE RECEDING':'SIGNAL LOST')+'</b></div>'
@@ -303,7 +310,7 @@ export class Interface{
     }).join('')
     this.panel.innerHTML=`<section class="veil"><div class="modScreen${opening?' opening':''}">
     <div class="eyebrow">${rare?'AIRDROP　 /　 '+String(g.boxes).padStart(2,'0'):'UPGRADE　 /　 LV '+String(g.level+1).padStart(2,'0')}</div>
-    <h2>${rare?'回收黑匣':opening?'选择刀法':'选择改装'}</h2>
+    <h2>${rare?g.cableLoot?'断缆回收':'回收黑匣':opening?'选择刀法':'选择改装'}</h2>
     ${opening?'<p class="study">命中练满熟练度后可进化。可兼修或专精至三阶。</p>':''}
     <div class="offers">${nodes}</div>
     <div class="footer"><span>${this.pointerCoarse?'点选一项':'数字键选择　或　← → 切换 · 回车装配'}</span>
@@ -318,6 +325,7 @@ export class Interface{
   }
   private tutorial(g:Run){
     const touch=this.pointerCoarse
+    if(g instanceof Drill)return g.instruction(touch)
     if(g.boss)return g.exposed>0?'核心暴露中，集中火力':'折返穿身破甲　·　满蓄拔刀削两层'
     if(!g.attacks&&!g.draws&&g.time<9)return touch?'左侧拖动移动　·　点连斩出刀　·　长按拔刀蓄力':'WASD 移动　·　左键连点三刀　·　按住右键蓄力，松开拔刀'
     if(g.tour&&g.testBranch>=0)return branches[g.testBranch].command
@@ -373,6 +381,13 @@ export class Interface{
       text(el('boss').querySelector('b')!,g.boss.changed?'裂海圣骸':'吞城者')
       text(el('armor'),g.exposed>0?'核心暴露 '+g.exposed.toFixed(1)+'s':g.breachLine?(this.pointerCoarse?'点折返 · 破甲':'SHIFT  折返破甲'):'装甲 × '+g.plates+'  /  滑斩 · 拔刀')
       width(el('boss').querySelector('i')!,g.boss.hp/g.boss.max)
+    }else if(g instanceof Drill){
+      const n=g.progressStep
+      text(el('stage'),g.move.name)
+      text(el('time'),['起手','接招','刀印','完成'][n])
+      el('objective').classList.toggle('complete',n===3)
+      this.hint.classList.toggle('complete',n===3)
+      this.bars.forEach((b,i)=>b.classList.toggle('on',i<n))
     }else{
       text(el('stage'),g.tour?'自由巡游':names[g.wave])
       text(el('time'),g.tour?g.visited.size+' / 9':timeText(Math.max(0,Math.ceil(finale-g.time))))
@@ -424,7 +439,7 @@ export class Interface{
     this.hint.classList.toggle('alert',danger)
     this.hint.classList.toggle('clear',!!rift&&!danger)
     const command=g.tour&&g.testBranch>=0?branches[g.testBranch].command:''
-    const show=g.breachLine?(touch?'青线穿过首领　·　点折返破甲':'青线穿过首领　·　按 Shift 折返破甲'):rift?(danger?'裂海范围内　·　闪到背后或破甲打断':'已避开裂海　·　留意弹幕'):elite?'渊母环击　·　贴身进入青色内圈':fx.noticeTime>0?fx.notice:g.tour?command||(g.time<8?this.tutorial(g):''):g.time<16||hot&&!g.casts&&!g.boss?this.tutorial(g):''
+    const show=g instanceof Drill?g.instruction(touch):g.breachLine?(touch?'青线穿过首领　·　点折返破甲':'青线穿过首领　·　按 Shift 折返破甲'):rift?(danger?'裂海范围内　·　闪到背后或破甲打断':'已避开裂海　·　留意弹幕'):elite?'渊母环击　·　贴身进入青色内圈':fx.noticeTime>0?fx.notice:g.tour?command||(g.time<8?this.tutorial(g):''):g.time<16||hot&&!g.casts&&!g.boss?this.tutorial(g):''
     if(show!==this.late||this.hint.textContent!==show){
       this.late=show;text(this.hint,show)
     }

@@ -222,7 +222,8 @@ void main(){
 }
 `
 export const unitFrag=`
-uniform sampler2D units,playerMap,trails,fabric;
+uniform sampler2D units,playerMap,fabric;
+uniform highp sampler2DArray trails;
 uniform vec4 actorRect,sheet;
 varying vec4 bounds;
 uniform float clockTime,blink;
@@ -242,7 +243,7 @@ void main(){
      col=texture2D(playerMap,vec2(vLocal.x,1.-vLocal.y));
      vec4 cloth=texture2D(fabric,vLocal);
      if(cloth.a>col.a)col=cloth;
-   }else col=texture2D(trails,vec2(vLocal.x,(hero-1.-vLocal.y)/5.));
+   }else col=texture(trails,vec3(vLocal.x,1.-vLocal.y,hero-2.));
    col.a=step(.001,col.a);
  }else col=texture2D(units,uv);
  if(col.a<.5)discard;

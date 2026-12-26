@@ -3,7 +3,7 @@ import sharp from 'sharp'
 import {runner,animate,actionCounts,cyclic} from './runner.mjs'
 import {machines,recoil} from './scavengers.mjs'
 import {urchin,leviathan} from './leviathan.mjs'
-import {abyssMachines,abyssRecoil} from './abyss.mjs'
+import {abyssMachines,abyssRecoil,winchSnail} from './abyss.mjs'
 import {render,CELL,AXIS,BASE} from './raster.mjs'
 
 // Only side-on measurements are needed by the player rules. Every
@@ -19,7 +19,7 @@ function bake(model,name,count,angles,loop,pose){
 }
 for(const [name,count] of Object.entries(actionCounts))
   bake(hero,name,count,yaws,cyclic.includes(name),t=>animate(hero,name,t))
-const creatures=machines.concat(abyssMachines,[urchin,leviathan])
+const creatures=machines.concat(abyssMachines,[urchin,leviathan,winchSnail])
 creatures.forEach((f,k)=>{
   const m=f()
   const angles=[-63,-24,14,47,78]
@@ -49,7 +49,7 @@ for(const [i,{pixels,zMap}] of frames.entries()){
     z.set(zMap.subarray(b,b+w),o)
   }
 }
-await sharp(portrait,{raw:{width,height,channels:4}}).png({compressionLevel:9,palette:true,colours:256,effort:10,dither:0}).toFile('art/actors.png')
+await sharp(portrait,{raw:{width,height,channels:4}}).webp({lossless:true,effort:6}).toFile('art/actors.webp')
 await sharp(z,{raw:{width,height,channels:1}}).toColourspace('b-w').png({compressionLevel:9}).toFile('art/depth.png')
 await writeFile('art/anim.json',JSON.stringify({cell:CELL,width,height,base:BASE,axis:AXIS,groups,frames:meta})+'\n')
 console.log({frames:frames.length,width,height})

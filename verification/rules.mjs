@@ -360,8 +360,8 @@ for(const [i,entry] of view.entries()){
 }
 pass('attack contact is the first tick of the impact pose in all baked directions')
 const frames=sheet.frames,occupancy=Buffer.alloc(sheet.width*sheet.height)
-for(const type of ['actors','depth']){
- const buffer=await sharp('art/'+type+'.png').metadata()
+for(const file of ['art/actors.webp','art/depth.png']){
+ const buffer=await sharp(file).metadata()
  assert.equal(buffer.width,sheet.width)
  assert.equal(buffer.height,sheet.height)
  assert(buffer.height<=4096&&buffer.width<=4096)

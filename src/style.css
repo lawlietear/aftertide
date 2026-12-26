@@ -368,17 +368,25 @@ input[type=checkbox]{accent-color:var(--orange);width:19px;height:19px;cursor:po
 .moveChoice b{font-size:18px}
 .moveChoice em{display:block;font-weight:760;color:var(--tone);font-size:13px;margin:5px 0}
 .moveChoice p{font-size:13px}
-button.moveChoice{background:#182130aa}
+.moveChoice{background:#182130aa}
+.trainLink{float:right;letter-spacing:.07em;color:var(--tone);font-size:14px;font-weight:750;margin-top:3px}
+#objective.lesson s.on{background:#8dedf9}
+#objective.lesson #time{font-size:17px;font-weight:800;color:#b7f5ff}
+#objective.complete s.on{background:#ffbb62}
+#objective.complete #time{color:#ffcc7b}
+#hint.lesson{color:#c3f9ff}
+#hint.complete{color:#ffe1a3}
 button.moveChoice:hover,button.moveChoice[aria-pressed=true]{background:#3d3342;box-shadow:inset 4px 0 var(--tone)}
 .dojo header{padding-bottom:12px}
-.specimens{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.specimen{padding:12px 12px 12px 109px;min-height:128px}
+.specimens{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.specimen{padding:11px 13px 13px}
+.specimen:before{content:"";position:absolute;inset:30px 8px auto;height:87px;background:radial-gradient(ellipse,#8ab5e219,transparent 72%)}
 .catalog{display:flex;justify-content:space-between;color:#92aab9;font:750 13px var(--num)}
 .catalog em{color:#acbdc9}
-.specimen canvas{position:absolute;inset:50% auto auto 1px;transform:translateY(-50%);width:103px;height:94px;filter:grayscale(.94) brightness(.84)}
+.specimen canvas{position:relative;inset:auto;width:97px;height:88px;margin:0 auto;filter:grayscale(.91) brightness(.93)}
 .specimen.found canvas{filter:drop-shadow(0 5px 9px #5dbbdf3b)}
 .specimen.found em{color:#79eacf}
-.specimen h3{font-size:18px;margin-top:6px}
+.specimen h3{font-size:18px;margin-top:5px}
 .specimen p{font-size:13px;margin-top:4px;line-height:1.53}
 
 @media (max-aspect-ratio:1/1){
@@ -450,9 +458,10 @@ button.moveChoice:hover,button.moveChoice[aria-pressed=true]{background:#3d3342;
   .school>small{padding:9px 15px}
   .moveChoice{padding:9px 15px}
   .moveChoice em{margin:3px 0 5px}
-  .specimen{padding:12px 14px 12px 110px}
-  .specimen canvas{height:93px;width:103px}
-  .specimen p{font-size:18px;line-height:1.38}
+  .specimen{padding:9px 12px}
+  .specimen canvas{height:79px;width:87px}
+  .specimen p{font-size:17px;line-height:1.35}
+  .specimen h3{margin-top:3px;font-size:21px}
   .home .side button,.cornerMenu button,.currentKit span,.currentKit strong{font-size:19px}
   .currentKit{width:441px}
   .mainButton,.scout,.skills b{font-size:21px}
@@ -549,19 +558,23 @@ button.moveChoice:hover,button.moveChoice[aria-pressed=true]{background:#3d3342;
   .actLine{margin-top:15px}
   .schoolRow{flex-direction:column;gap:13px}
   .school{display:grid;grid-template-columns:1fr 1fr}
-  .schoolHead{grid-column:1/-1;height:89px;align-items:center;padding-left:20px}
+  .schoolHead{grid-column:1/-1;height:78px;align-items:center;padding-left:20px}
   .schoolHead i{width:223px;left:auto}
   .schoolHead:before{background:linear-gradient(90deg,#182535 52%,transparent)}
   .schoolHead em{margin-right:auto;margin-left:18px;font-size:17px}
   .school>small{grid-column:1/-1;font-size:17px;padding:6px 16px 11px}
-  .moveChoice{height:100%;padding:11px 14px;align-self:stretch}
+  .moveChoice{height:100%;padding:10px 14px;align-self:stretch}
   .moveChoice+.moveChoice{border-left:1px solid #8ba3ba3d}
   .moveChoice em{font-size:16px;line-height:1.35}
   .moveChoice b{font-size:21px}
-  .specimen{padding:13px 11px}
-  .specimen canvas{position:relative;inset:auto;transform:none;margin:0 auto 6px}
+  .specimens{grid-template-columns:repeat(3,1fr)}
+  .specimen{padding:10px 11px}
+  .specimen canvas{width:89px;height:81px}
   .specimen h3{font-size:21px}
-  .specimen p{margin-top:8px}
+  .specimen p{margin-top:5px}
+  .specimen:last-child{grid-column:1/-1;min-height:112px;padding-left:123px}
+  .specimen:last-child:before{width:100px;top:12px}
+  .specimen:last-child canvas{position:absolute;inset:50% auto auto 13px;transform:translateY(-50%)}
   .modScreen{width:92%;max-width:660px}
   .modScreen .study{font-size:19px}
   .offers{flex-direction:column;gap:15px;margin-top:18px}

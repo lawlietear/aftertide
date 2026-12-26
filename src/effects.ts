@@ -4,16 +4,16 @@ import {Run} from './run.ts'
 import {Skid} from './skid.ts'
 import {swordFX,petal,pinions,slipstream} from './blade.ts'
 import {art,atlas} from './assets.ts'
-import type {Combat,Cue} from './combat.ts'
+import {hawserRadius,type Combat,type Cue} from './combat.ts'
 import {type P,type Glow,clamp,sin,cos,mix,at,cp,TAU,PI,dir,rangeRandom,ICE,PINK,AMBER,MINT} from './shared.ts'
 import type {Stage} from './stage.ts'
 import {glow,star,weather} from './weather.ts'
 
 type C=CanvasRenderingContext2D
-type Event=Cue & {age:number;id:number}
+type Event=Cue & {age:number;id:number;low?:boolean}
 type Dust=P & {xv:number;yv:number;h:number;dh:number;t:number;duration:number;color:string;chip:boolean;size:number}
 type FloatText=P & {count:number;target?:number;source?:string;up:boolean;aux:boolean;text:string;heavy:boolean;friend:boolean;hurt:boolean;age:number;h:number;side:number}
-const heights=[25,33,57,66,133,57,32,88,33,107]
+const heights=[25,33,57,66,133,57,32,88,33,40,40]
 const white='#fffbe2'
 const pass=(v:number)=>1-(1-clamp(v))**3
 const rgb=(color:string)=>[1,3,5].map(i=>parseInt(color.slice(i,i+2),16)/255)
@@ -326,13 +326,13 @@ export class Effects {
       const u=1-e.wind/e.windMax
       if(e.intent>=7){
         warning(c,w,e,u)
-        if(e.intent===7)this.dangerLine(c,w,e,e.target,32,u)
+        if(e.intent===7||e.intent===13)this.dangerLine(c,w,e,e.target,e.intent===7?32:hawserRadius,u)
         continue
       }
       if(e.intent===1)this.dangerLine(c,w,e,e.target,e.radius+18,u,e.blocked)
       if(e.intent===3||e.intent===0)this.dangerZone(c,w,e,e.intent===3?156:51,u)
       if(e.intent===2||e.intent===4){
-        const pt=w.screen(e,e.kind===2?49:126)
+        const pt=w.screen(e,e.kind===2?49:e.kind===9?28:126)
         glow(c,pt.x,pt.y,28+u*52,PINK,u)
         c.fillStyle=white;star(c,pt.x,pt.y,7+u*17,g.time*6)
       }
@@ -393,7 +393,7 @@ export class Effects {
     c.restore()
   }
 
-  private effect(c:C,e:Event,w:Stage){
+  private effect(c:C,e:Event,w:Stage,foot:P,rift:boolean){
     const n=e.name,a=e.age
     if(n==='burst'||n==='morph'||n==='rift'){deepImpact(c,w,e,a);return}
     if(n==='sight'||n==='pincer'||n==='abyss'){outbreak(c,w,e,a);return}
@@ -499,10 +499,22 @@ export class Effects {
         oval(c,x,y,r*k*(1.45-.44*f),r*k*.65,PINK,2)
         for(let j=0;j<6;j++)spindle(c,{x:x+sin(j*8.1)*r,y},{x:x+sin(j*8.1)*r,y:y-41-49*f+29*cos(j*4)},1.79,color)
       }else{
-        glow(c,x,y,r*1.5*k,color,.76,r*.87*k)
+        // A close rocket strike displaces water outwards instead of
+        // throwing a second wall of sparks up through the blade and feet.
+        const close=n==='explode'&&(e.low??=Math.abs(foot.x-x)<(r+90)*k&&
+          y>foot.y-(r*.5+95)*k&&y<foot.y+(r*1.9+59)*k)
+        if(close)c.globalAlpha*=(rift?.57:.78)*(1-f*.67)
+        glow(c,x,y,r*1.5*k,color,close?.54:.76,r*.87*k)
         oval(c,x,y,base,base*.52,color,5*(1-f))
         oval(c,x,y,base*.87,base*.45,white,2.3*(1-f))
-        if(n==='explode'||n==='arc'){
+        if(close){
+          for(let i=0;i<7;i++){
+            const a=i*TAU/7+e.id*.86
+            const dx=cos(a)*base,dy=sin(a)*base*.52
+            const start={x:x+dx*.47,y:y+dy*.47},end={x:x+dx*1.31,y:y+dy*1.31-base*.24}
+            spindle(c,start,end,4.2*(1-f),i%3?color:white)
+          }
+        }else if(n==='explode'||n==='arc'){
           for(let i=0;i<11;i++){
             const h=sin(i*19.06+e.id),dy=cos(i*4.3)
             const start={x:x+base*h*.77,y:y+base*dy*.29}
@@ -520,6 +532,19 @@ export class Effects {
       bolts.push(q)
       c.globalAlpha=1-u
       stroke(c,bolts,'#0077c1',7);stroke(c,bolts,ICE,3);stroke(c,bolts,white,1.45)
+    }else if(n==='cable'){
+      const t=clamp(a/.31),v=1-t
+      c.globalAlpha=v
+      for(const q of [e.start!,e.end!]){
+        const d=w.screen(q,18)
+        const m={x:mix(x,d.x,pass(t)),y:mix(y,d.y,pass(t))-sin(PI*t)*51*k}
+        stroke(c,[d,m],ICE,4*v)
+        glow(c,m.x,m.y,31*k,ICE,.63)
+        c.fillStyle=white;star(c,m.x,m.y,15*k,t*7,.5)
+      }
+      const angle=dir(w.project(e.start!),w.project(e.end!))+PI*.5
+      slashBeam(c,at(p,angle,-90*k),at(p,angle,112*k),18*v,ICE)
+      glow(c,x,y,99*k,ICE,.72*v)
     }else if(n==='reel'){
       const u=clamp(a/.15)
       c.globalAlpha=1-u
@@ -758,7 +783,7 @@ export class Effects {
     for(const e of this.events){
       if(e.name==='art')castLight(layer,w,e,e.age,p)
       else if(e.name==='link')weaponLink(layer,w,e,e.age,p)
-      else this.effect(layer,e,w)
+      else this.effect(layer,e,w,foot,rift)
     }
     this.embers(layer,w)
     // Reserve the moving silhouette. Wings, reflected light and overlapping

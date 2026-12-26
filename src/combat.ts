@@ -2,13 +2,13 @@ import {branchFor,finishMoves,isFinisher,type Evolution,type Finisher} from './o
 import {pose,forms,contacts,contactPhase,range} from './pose.ts'
 import {Footwork,dashDuration,dashDistance} from './footwork.ts'
 import {detour} from './blocks.ts'
-import {bodySize,ROSE,PEARL,type Debris,type Urchin,type Player,type Unit,type Foe,type P,type View,cp,dist,dir,at,normAngle,clamp,mix,limit,PI,TAU,sin,cos,rangeRandom,ICE,AMBER,PINK,MINT} from './shared.ts'
+import {bodySize,foeModel,ROSE,PEARL,type Debris,type Urchin,type Player,type Unit,type Foe,type P,type View,cp,dist,dir,at,normAngle,clamp,mix,limit,PI,TAU,sin,cos,rangeRandom,ICE,AMBER,PINK,MINT} from './shared.ts'
 
 export const tideCooldown=5,slideRadius=52,fullReach=358
 export type DashInput={angle:number;steer:boolean}
 export type Keys={x:number;y:number;dash:boolean|DashInput;fire:boolean;attack:boolean;load:boolean;release:boolean;skill:boolean;aim?:number;look?:number;art?:0|1;artAim?:number}
 export const noInput=():Keys=>({x:0,y:0,dash:false,fire:false,attack:false,load:false,release:false,skill:false})
-export type VisualName='hit'|'swing'|'explode'|'dash'|'back'|'damage'|'evade'|'ready'|'ult'|'storm'|'arc'|'spark'|'shove'|'spawn'|'zap'|'shot'|'collect'|'level'|'heal'|'boss'|'danger'|'reel'|'power'|'win'|'lost'|'notice'|'loot'|'land'|'wall'|'draw'|'break'|'drift'|'riposte'|'beacon'|'load'|'charged'|'cleave'|'vortex'|'sight'|'pincer'|'abyss'|'art'|'evolve'|'finish'|'awaken'|'burst'|'rift'|'morph'|'link'
+export type VisualName='hit'|'swing'|'explode'|'dash'|'back'|'damage'|'evade'|'ready'|'ult'|'storm'|'arc'|'spark'|'shove'|'spawn'|'zap'|'shot'|'collect'|'level'|'heal'|'boss'|'danger'|'reel'|'power'|'win'|'lost'|'notice'|'loot'|'land'|'wall'|'draw'|'break'|'drift'|'riposte'|'beacon'|'load'|'charged'|'cleave'|'vortex'|'sight'|'pincer'|'abyss'|'art'|'evolve'|'finish'|'awaken'|'cable'|'burst'|'rift'|'morph'|'link'
 export interface Cue extends P {
   name:VisualName;color:string;angle:number;size:number;
   build?:number;start?:P;buildReach?:number;move?:Evolution
@@ -26,10 +26,11 @@ export const foeDefs=[
   {name:'窥潮眼',hp:46,r:22,speed:102,harm:10},
   {name:'裂岸螯',hp:81,r:26,speed:142,harm:13},
   {name:'渊母',hp:855,r:43,speed:81,harm:16},
-  {name:'爆潮囊',hp:32,r:22,speed:112,harm:14}
+  {name:'爆潮囊',hp:32,r:22,speed:112,harm:14},
+  {name:'绞索螺',hp:246,r:38,speed:73,harm:13}
 ]
 export const rupture={range:495,near:49,spread:.263,offset:.97}
-export const burstRadius=148
+export const burstRadius=148,hawserRadius=38
 export function inRift(point:P,origin:P,angle:number){
   const distance=dist(point,origin)
   if(distance<rupture.near||distance>rupture.range)return false
@@ -185,7 +186,7 @@ export class Combat implements View {
     const high=blade&&this.combo===1,spin=blade&&this.combo===2
     const strong=crit||spin||source==='finish'||returning||ult||drawn&&this.power===1||blade&&this.p.action==='skate'
     const knock=direct||source==='rocket'||source==='jet'
-    const k=e.kind===4?.023:e.kind===7?.19:e.kind===3?.43:e.kind===6?.78:1
+    const k=e.kind===4?.023:e.kind===7?.19:e.kind===3||e.kind===9?.43:e.kind===6?.78:1
     const shove=(knock?(strong?591:427):148)*force*k
     const axis=drawn||returning||source==='dash'?this.p.angle:blade&&!spin?this.p.angle+normAngle(angle-this.p.angle)*.42:angle
     e.recoil.x+=cos(axis)*shove;e.recoil.y+=sin(axis)*shove
@@ -223,7 +224,7 @@ export class Combat implements View {
       }else{
         this.emit('explode',e,AMBER,axis,e.radius,contact)
         const speed=(high?314:direct?strong?650:472:242)*(e.kind===4?.055:e.kind===7?.32:e.kind===3?.68:1)
-        this.wrecks.push({...cp(e),kind:e.changed?9:e.kind,v:at({x:0,y:0},axis,speed),age:0,life:high?.55:strong?.419:.34,h:elev,rise:e.kind===4?9:high?104:strong?58:24,angle:e.angle,direction:axis,landed:false})
+        this.wrecks.push({...cp(e),kind:foeModel(e.kind,e.changed),v:at({x:0,y:0},axis,speed),age:0,life:high?.55:strong?.419:.34,h:elev,rise:e.kind===4?9:high?104:strong?58:24,angle:e.angle,direction:axis,landed:false})
       }
       if(this.chain%20===0){this.heat(7);this.emit('power',e,ICE,0,this.chain)}
     }
@@ -710,7 +711,7 @@ export class Combat implements View {
       e.x+=cos(theta)*len;e.y+=sin(theta)*len
       e.moving+=len/(k===4?143:k===1?125:k===3?89:57)
     }
-    if(k===2||k===5||k===7||k===8)e.moving+=dt*(k===7?.51:.86)
+    if(k===2||k===5||k===7||k===8||k===9)e.moving+=dt*(k===7?.51:.86)
     if(e.progress>0){
       const prev=cp(e)
       const speed=k===1?637:k===6?724:558
@@ -726,6 +727,11 @@ export class Combat implements View {
       return
     }
     if(e.stun>0)return
+    if(e.mooring){
+      e.angle=dir(e,e.mooring)
+      if(e.lock<=0&&d<545)this.windup(e,13,1.16)
+      return
+    }
     e.angle=a
     const melee=k===0
     if(k===5){
@@ -736,7 +742,7 @@ export class Combat implements View {
     }else if(k===6){
       const flank=(e.id%2?1:-1)*(d>204?.52:1.26)
       move(detour(e,p,11,a+flank),step*.97)
-    }else if(k===2){
+    }else if(k===2||k===9){
       if(d>318)move(a,step)
       else if(d<206)move(a+PI,step*.66)
       else move(a+PI*.5*(e.id%2?1:-1),step*.61)
@@ -747,7 +753,7 @@ export class Combat implements View {
     if(e.lock>0)return
     if(melee&&d<48)this.windup(e,0,.32)
     if(k===1&&d<324)this.windup(e,1,.62)
-    if(k===2&&d<509)this.windup(e,2,.55)
+    if((k===2||k===9)&&d<509)this.windup(e,2,k===9?.78:.55)
     if(k===3&&d<154)this.windup(e,3,.82)
     if(k===5&&d<564)this.windup(e,7,.86)
     if(k===6&&d<194)this.windup(e,8,.51)
@@ -795,7 +801,7 @@ export class Combat implements View {
   private windup(e:Foe,what:number,duration:number){
     limit(e,e.radius*.42)
     e.intent=what;e.wind=duration;e.windMax=duration
-    e.target=cp(this.p);e.angle=dir(e,e.target)
+    e.target=cp(e.mooring??this.p);e.angle=dir(e,e.target)
     if(what===7)e.target=at(e,e.angle,672)
     if(what===1||what===8){
       // Clip the whole route on the near side of wreckage. Both the
@@ -824,7 +830,7 @@ export class Combat implements View {
   }
   private resolveFoe(e:Foe){
     const k=e.kind,strong=k===4&&e.hp<e.max*.5
-    e.lock=[1.12,2.48,2.58,1.72,strong?.93:1.41,2.67,1.85,2.21,1.2][k]
+    e.lock=[1.12,2.48,2.58,1.72,strong?.93:1.41,2.67,1.85,2.21,1.2,2.02][k]
     if(e.intent===0){
       this.emit('shove',e,PINK,e.angle,42)
       if(dist(this.p,e)<51)this.harm(7,k,e)
@@ -853,7 +859,10 @@ export class Combat implements View {
     }else if(e.intent===12){
       if(inRift(this.p,e,e.angle))this.harm(22,4,e)
       this.emit('rift',e,'#f23772',e.angle,rupture.range,{heavy:true})
-    }else if(e.intent===2)this.volley(e,3,.44,214)
+    }else if(e.intent===13){
+      if(onSegment(this.p,e,e.target)<hawserRadius)this.harm(foeDefs[k].harm,k,e)
+      this.emit('sight',e,PINK,e.angle,hawserRadius,{end:cp(e.target),variant:k})
+    }else if(e.intent===2)this.volley(e,k===9?5:3,k===9?.87:.44,214)
     else if(e.intent===3){
       this.emit('explode',e,PINK,e.angle,41,{variant:-1})
       this.emit('shove',e,PINK,e.angle,156)
@@ -991,10 +1000,10 @@ export class Combat implements View {
       }
       // An interrupt clears wind/progress before we get here. A glancing
       // hit can flash the body, but must not drag a committed warning.
-      if(e.wind>0||e.progress>0)e.recoil.x=e.recoil.y=0
+      if(e.mooring||e.wind>0||e.progress>0)e.recoil.x=e.recoil.y=0
       e.x+=dt*e.recoil.x;e.y+=dt*e.recoil.y;e.recoil.x*=drag;e.recoil.y*=drag
       this.walkFoe(e,dt)
-      if(!e.progress&&!e.wind){
+      if(!e.mooring&&!e.progress&&!e.wind){
         for(let j=0;j<i;j++){
           const q=this.foes[j]
           if(q.hp<=0||q.spawn<.31||q.progress>0)continue
@@ -1002,7 +1011,7 @@ export class Combat implements View {
           if(Math.abs(dx)>min||Math.abs(dy)>min)continue
           const d=Math.hypot(dx,dy)||.01
           if(d>=min)continue
-          const v=(min-d)*.31/d,weight=q.wind?1:q.radius/(q.radius+e.radius)
+          const v=(min-d)*.31/d,weight=q.wind||q.mooring?1:q.radius/(q.radius+e.radius)
           e.x-=dx*v*weight;e.y-=dy*v*weight
           q.x+=dx*v*(1-weight);q.y+=dy*v*(1-weight)
         }

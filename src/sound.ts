@@ -146,8 +146,8 @@ export class Mix {
     }
     if(!this.pass('impact',e.source==='dash'?.083:.047))return
     const lift=e.form===1,spin=e.form===2,draw=e.form===3,dash=e.source==='dash'
-    const heavy=e.heavy||spin,armor=kind===3||kind===4||kind===6
-    const pitch=[1.09,.98,1.2,.89,.78,1.23,.97,.8,1.16][kind]
+    const heavy=e.heavy||spin,armor=kind===3||kind===4||kind===6||kind===9
+    const pitch=[1.09,.98,1.2,.89,.78,1.23,.97,.8,1.16,.84][kind]
     const group=clamp((count-1)*.31)
     // A single leading edge, a close low impact and the material giving
     // way. Take the strongest target for the body of a multi-hit stroke.
@@ -311,6 +311,12 @@ export class Mix {
           this.sample('sever',.71,.82,pan,.048)
           this.space(.43,.173)
           break
+        case 'cable':
+          this.sample('snap',.64,1.16,pan)
+          this.sample('sever',.51,1.05,pan,.017,-pan)
+          this.sample('hilt',.47,1.34,-pan,.084)
+          this.space(.24,.111)
+          break
         case 'break':
           this.sample('split',.71,.79,pan)
           this.sample('shatter',.68,.73,pan,.019)
@@ -328,6 +334,11 @@ export class Mix {
           this.layer('sine',101,36,.44,.33,pan)
           break
         case 'danger':case 'shot':
+          if(e.name==='danger'&&e.variant===9){
+            this.sample('scrape',.26,.81,pan)
+            this.sample('whisper',.2,1.27,pan,.23)
+            break
+          }
           if(e.name==='danger'&&e.variant===8){
             if(this.pass('swell',.45))this.sample('whisper',.44,1.21,pan)
             break

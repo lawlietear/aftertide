@@ -1,7 +1,7 @@
 import {branches,practiceGoals} from './odachi.ts'
 import {ArtKit,arts,type ArtId} from './arts.ts'
 import {refugeBonuses,type Pressure,type Refuge} from './refuge.ts'
-import {Combat,onSegment,slideRadius,fullReach,type Keys} from './combat.ts'
+import {Combat,onSegment,slideRadius,fullReach,hawserRadius,type Keys} from './combat.ts'
 import {range} from './pose.ts'
 import {blockAt,block,districts} from './blocks.ts'
 import {cp,dir,dist,at,clamp,limit,TAU,ICE,AMBER,PI,PINK,rangeRandom,type P,type Foe,type Player} from './shared.ts'
@@ -57,7 +57,7 @@ export const firstEvolution=modules.length
 export type State='active'|'mod'|'cargo'|'evolve'|'dead'|'clear'
 export interface Drop extends P{value:number;time:number;pull:boolean;v:P}
 export interface Rocket extends P{e:Foe;age:number;angle:number}
-export type Cache=P & {t:number;capture:number}
+export type Cache=P & {t:number;capture:number;guarded?:boolean;guard?:Foe;cut?:boolean}
 export class Run extends Combat{
   state:State='active'
   kits:[ArtKit,ArtKit]
@@ -105,6 +105,7 @@ export class Run extends Combat{
   xp=0
   salvage=0
   boxes=0
+  cableLoot=false
   wave=0
   scrap:Drop[]=[]
   rockets:Rocket[]=[]
@@ -282,7 +283,7 @@ export class Run extends Combat{
         this.emit('awaken',this.p,a.color,0,1,{variant:kit.id,word:a.name+'强化  /  '+a.upgrade.split(' · ')[0]})
       }else{this.heal(14);this.heat(27)}
     }
-    this.scrap.push({...cp(e),value:[1,2,2,5,0,3,3,12,3][e.kind],time:0,pull:false,v:at({x:0,y:0},this.reward()*TAU,98+this.reward()*122)})
+    this.scrap.push({...cp(e),value:[1,2,2,5,0,3,3,12,3,7][e.kind],time:0,pull:false,v:at({x:0,y:0},this.reward()*TAU,98+this.reward()*122)})
     if(this.levels[8]&&source!=='fuel'&&this.reward()<.08+this.levels[8]*.16)
       this.bombs.push({...cp(e),r:104,ttl:.15})
   }
@@ -427,6 +428,26 @@ export class Run extends Combat{
     this.level=upgradeIds.reduce((sum,id)=>sum+level[id],1)
     this.offered=[];this.state='active'
   }
+  private moor(box:Cache){
+    box.guarded=false
+    const a=dir(box,this.p),side=this.seed&2?1:-1
+    // The box is reachable even in a narrow gap. Never put an uncuttable
+    // line through a foundation just to guarantee an encounter.
+    for(const turn of [.81,-.81,1.38,-1.38,2.19,-2.19,0,PI]){
+      const angle=a+turn*side
+      let clear=true
+      for(let j=1;j<=8;j++){
+        const q=at(box,angle,32*j)
+        if(dist(q,limit(cp(q),57))>.001){clear=false;break}
+      }
+      if(!clear)continue
+      const q=at(box,angle,256)
+      const e=box.guard=this.spawn(q.x,q.y,9)
+      e.mooring=cp(box);e.angle=dir(e,box);e.lock=.83
+      this.emit('notice',box,ICE,0,1,{word:'绞索螺  /  冲刺截断青缆，直接回收'})
+      break
+    }
+  }
   private pickUp(dt:number){
     const p=this.p
     for(const s of this.scrap){
@@ -452,8 +473,22 @@ export class Run extends Combat{
     const canChoose=!this.swingLeft&&!p.dash&&!this.charge&&this.ultLife<=0
     for(const box of this.caches){
       box.t+=dt
-      if(box.t>=1&&dist(box,p)<=98)box.capture=Math.min(.68,box.capture+dt)
+      if(box.t<1)continue
+      if(box.guarded&&dist(box,p)<562)this.moor(box)
+      const guard=box.guard
+      if(guard?.mooring&&guard.hp>0&&guard.spawn>=.19&&p.dash>0&&
+        onSegment(p,guard,box)<hawserRadius&&dist(p,guard)>38&&dist(p,box)>38){
+        box.cut=true;box.capture=.68
+        guard.mooring=undefined;guard.wind=0;guard.stun=1.93;guard.lock=2.64
+        this.emit('cable',p,ICE,p.angle,1,{start:cp(guard),end:cp(box),word:'断缆  /  黑匣已夺回'})
+        this.stop(.063)
+      }
+      if(dist(box,p)<=98)box.capture=Math.min(.68,box.capture+dt)
       if(box.capture>=.68&&canChoose){
+        if(guard?.mooring){
+          guard.mooring=undefined;guard.wind=0;guard.lock=.86
+        }
+        this.cableLoot=!!box.cut
         this.boxes++
         this.heal(22);this.scrap.forEach(s=>s.pull=true)
         this.caches=this.caches.filter(b=>b!==box)
@@ -598,7 +633,7 @@ export class Run extends Combat{
       const [east,south]=dirs[((this.seed>>>3)+turn*this.nextCache)%4]
       const destination=block(this.location.col+east,this.location.row+south)
       const drop=limit(at(this.p,dir(this.p,destination),clamp(dist(this.p,destination)-308,963,1570)),113)
-      this.caches.push({...drop,t:0,capture:0})
+      this.caches.push({...drop,t:0,capture:0,guarded:this.nextCache>0})
       this.emit('notice',drop,AMBER,0,1,{word:'空投 · '+districts[blockAt(drop).id].name+'  /  进入黄圈回收'})
       this.nextCache++
     }
@@ -653,7 +688,7 @@ export class Run extends Combat{
     }
     // Despawn only distant off-screen pursuers. No score or scrap is awarded.
     this.foes=this.foes.filter(e=>{
-      if(e.kind===4||dist(this.p,e)<1370)return true
+      if(e.mooring||e.kind===4||dist(this.p,e)<1370)return true
       if(e.kind===7){
         Object.assign(e,limit(at(this.p,dir(e,this.p),635),50))
         e.spawn=0;e.wind=0;e.lock=1.1

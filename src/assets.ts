@@ -1,6 +1,6 @@
 export {pose,atlas,type Pose} from './pose.ts'
 const files=import.meta.glob<string>([
-  '../art/actors.png','../art/*-pearl.webp','../art/logotype.webp','../art/relics.webp','../art/demonstration.webp',
+  '../art/actors.webp','../art/*-pearl.webp','../art/logotype.webp','../art/relics.webp','../art/demonstration.webp',
   '../art/abyss-sky.webp','../art/wrecks.webp','../art/remnants.webp','../art/{insignia,parts,horizon,junk,panels,road,quays,relays,convoy,moonwater,surface}.webp',
   '../sound/{wake,reaper}.mp3'
 ],{query:'?url',eager:true,import:'default'})

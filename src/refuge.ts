@@ -16,7 +16,7 @@ export const achievements=[
   {id:'clear',name:'破晓撤离',tip:'首次撤离成功。',reward:5},
   {id:'chain',name:'一气断潮',tip:'单局连破达到 30。',reward:4},
   {id:'forms',name:'刀势交织',tip:'同局完成 5 次满蓄拔刀和 5 次命中的滑步斩。',reward:4},
-  {id:'codex',name:'潮下全录',tip:'收录全部 9 种敌人。',reward:5}
+  {id:'codex',name:'潮下全录',tip:'收录 9 种不同的异体。',reward:5}
 ] as const
 export type AchievementId=typeof achievements[number]['id']
 export interface Refuge{
@@ -40,7 +40,7 @@ export interface Settlement{
 }
 
 const kinds=(source:Iterable<number>)=>[...new Set(source)]
-  .filter(i=>Number.isInteger(i)&&i>=0&&i<9).sort((a,b)=>a-b)
+  .filter(i=>Number.isInteger(i)&&i>=0&&i<10).sort((a,b)=>a-b)
 function rank(v:unknown):Rank{return v===1||v===2||v===3?v:0}
 export function readRefuge(raw?:unknown):Refuge{
   const x=raw&&typeof raw==='object'?raw as Partial<Refuge>:{}
@@ -84,7 +84,7 @@ export function settleRefuge(refuge:Refuge,report:RefugeReport,pressure:Pressure
     return {refuge,earned:0,combat:0,clear:0,achievements:[],newKinds:[]}
   const newKinds=kinds(report.discoveries).filter(i=>!refuge.codex.includes(i))
   const codex=kinds([...refuge.codex,...newKinds])
-  const met=[won,report.record>=30,report.counters>=5&&report.fullDraws>=5,codex.length===9]
+  const met=[won,report.record>=30,report.counters>=5&&report.fullDraws>=5,codex.length>=9]
   const unlocked=achievements.filter((a,i)=>met[i]&&!refuge.achievements.includes(a.id))
   const awards=unlocked.map(a=>a.id)
   const combat=report.kills>=10?Math.min(8,1+Math.floor((report.kills-10)/30))+Math.min(3,report.boxes):0
