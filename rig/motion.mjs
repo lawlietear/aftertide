@@ -64,6 +64,12 @@ export class Motion {
         :a==='dash'?.138:a==='bank'?.119:a==='load'?.102:a==='iai'?.044:a==='split'?.124:.098
       this.pickingUp=walking&&this.action==='idle'
       if(this.pickingUp)this.duration=.114
+      if(this.rejoin){
+        // Unwind during one airborne step. A shallow course correction
+        // needs less lift than a full turn against the direction of travel.
+        this.runoutRate=Math.max(15.3,Math.abs(turning)/.198)
+        this.runoutHeight=4.55*Math.min(1,(Math.abs(turning)-.58)/1.59)
+      }
       if(this.settling){
         this.duration=.193
         this.support=this.feet[1][1]<=this.feet[-1][1]?1:-1
@@ -75,7 +81,7 @@ export class Motion {
     // land at the intended angle, including at higher attack speeds.
     const deadline={cut:.43,rise:.39,split:.40,iai:.29,skate:.396,tide:.30,plunge:.39,wheel:.30,cross:.37,pierce:.39}[a]
     this.weight=!this.start?1:smooth(Math.min(1,Math.max(this.enter/this.duration,deadline?phase/deadline:0)))
-    const rate=aiming?slideLeadRate:anticipates?19:a==='bank'?21:this.pivotCut?13.5:deadline?17.3:15.3
+    const rate=aiming?slideLeadRate:anticipates?19:a==='bank'?21:this.pivotCut?13.5:deadline?17.3:this.rejoin?this.runoutRate:15.3
     const step=phase-(this.priorPhase??0)
     const remaining=deadline&&phase<deadline&&step>0?(deadline-phase)/step:0
     // For a late reversal reserve the largest rotation for the sweep;
@@ -86,6 +92,8 @@ export class Motion {
     this.lastAngle=p.angle
     this.yaw=wrap(this.yaw+turn)
     if(this.rejoin&&this.weight===1&&Math.abs(turning)<.01)this.rejoin=false
+    const flight=this.rejoin?Math.min(1,this.enter/this.duration):0
+    this.lift=this.rejoin?this.runoutHeight*4*flight*(1-flight):0
     this.dt=dt
     this.turn=turn
     this.swing=(this.swing??0)*Math.exp(-dt*21)+turn
@@ -146,6 +154,13 @@ export class Motion {
     if(this.action==='cut')f[0]-=.72*bend
     f[2]-=bend*lean*11
     f[1]*=1-bend*lean*.51
+    // Move the pelvis, both wrist targets and the feet together, then
+    // solve the limbs. This leaves contact, input and invulnerability alone.
+    if(this.lift){
+      f[0]+=this.lift
+      f[5]+=this.lift
+      f[10]+=this.lift
+    }
     this.frame=f
     return f
   }
@@ -163,6 +178,7 @@ export class Motion {
     if(this.settling&&side===this.support)next[1]+=Math.sin(Math.PI*weight)*2.36
     // Work in the support plane so boots pass one another on a
     // curved step during a reversal instead of swapping screen sides.
+    if(this.lift)next[1]+=this.lift
     const prev=this.feet[side]
     const running=this.action==='run'||this.action==='glide'
     const canStep=['bank','skate','dash','coast'].includes(this.action)
@@ -180,7 +196,7 @@ export class Motion {
     // Release the pivot foot progressively into the distance-driven step.
     if(this.rejoin&&this.weight>.54&&this.weight<1){
       const intoStride=smooth((this.weight-.54)/.46)
-      for(let j=0;j<4;j++)next[j]=mix(next[j],goal[j],intoStride)
+      for(let j=0;j<4;j++)next[j]=mix(next[j],goal[j]+(j===1?this.lift:0),intoStride)
     }
     this.feet[side]=next
     return next
