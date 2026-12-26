@@ -184,7 +184,8 @@ function play(seed,experience,school,pressure,pair,grown){
   const player=controller(profile,school,experience)
   const links=[0,0,0]
   let hitStop=0,menus=0,bossStart=null,learned=null,evolved=null,learnLevel=null,evolveLevel=null,received=0
-  let bossOpen=0,breaks=0,guarded=0,cables=0
+  let bossOpen=0,breaks=0,cables=0
+  const guards=new Set()
   const finishHits={},hurtBy={}
   const landings={}
   const waves=[]
@@ -216,7 +217,9 @@ function play(seed,experience,school,pressure,pair,grown){
         hurtBy[g.lastHarm]=(hurtBy[g.lastHarm]??0)+e.value
       }
       if(e.name==='break')breaks++
-      if(e.name==='spawn'&&e.variant===9)guarded++
+      if(e.name==='spawn'){
+        for(const box of g.caches)if(box.guard)guards.add(box.guard.id)
+      }
       if(e.name==='cable')cables++
       if(e.name==='link')links[e.variant]++
       if(e.name==='finish'){
@@ -226,6 +229,7 @@ function play(seed,experience,school,pressure,pair,grown){
     }
     g.cues.length=0
   }
+  if(cables>guards.size||g.discoveries.has(9)&&!guards.size)throw Error('Untracked guardian')
   const settled=settleRefuge(refuge,g,pressure)
   const status=g.state==='dead'||g.state==='clear'?g.state:'timeout'
   return {
@@ -234,7 +238,7 @@ function play(seed,experience,school,pressure,pair,grown){
     reachedBoss:bossStart!==null,bossSeconds:bossStart===null?null:rounded(g.time-bossStart),
     bossHP:g.boss?rounded(Math.max(0,g.boss.hp)/g.boss.max):null,bossOpen:rounded(bossOpen),breaks,
     learned:learned===null?null:rounded(learned),evolved:evolved===null?null:rounded(evolved),learnLevel,evolveLevel,
-    guarded,cables,winchKill:g.discoveries.has(9),kills:g.kills,peakCombo:g.record,level:g.level,received,hp:g.p.hp,crystals:settled.earned,
+    guarded:guards.size,cables,winchKill:g.discoveries.has(9),kills:g.kills,peakCombo:g.record,level:g.level,received,hp:g.p.hp,crystals:settled.earned,
     repeatCrystals:settled.combat+settled.clear,achievements:settled.achievements,
     attacks:g.attacks,draws:g.fullDraws,slides:g.counters,finishHits,landings,reverses:g.reverse,
     arts:[...g.castsBySlot],links,builtLinks:[4,5,6].map(i=>g.paired(i)),sealsUsed:g.sealsUsed,rebounds:g.rebounds,boxes:g.boxes,waves,hurtBy

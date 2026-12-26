@@ -6,7 +6,7 @@ export const practiceGoals=[27,15,24]
 export const schoolPractice=['下斩、滑斩、上挑 +1，回旋 +3','拔刀命中 +1，满蓄命中 +3','滑步斩命中 +3，折返命中 +1']
 export const branches=[
   {move:'plunge',school:0,name:'落星',color:'#ff9079',tag:'连斩 · 追击',
-    command:'回旋命中 → 再按连斩',tip:'向指定方向跃起斩落，震碎地面。腾空避伤，落点周围的敌人被击倒，首领失去两层护甲。'},
+    command:'回旋命中 → 再按连斩',tip:'跃起斩落，腾空避伤。命中后震散附近敌弹、击倒敌人，削去首领两层护甲。'},
   {move:'wheel',school:0,name:'千瓣绯旋',color:'#ff719f',tag:'连斩 · 控场',
     command:'回旋命中 → 再按连斩',tip:'花轮卷回敌人。首击命中后短暂护身，收刀再斩内圈，削去一层护甲。'},
   {move:'cross',school:1,name:'交错斩',color:'#ffd183',tag:'拔刀 · 补刀',

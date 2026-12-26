@@ -328,7 +328,9 @@ export class Combat implements View {
       }
     }
     if(action==='wheel'&&!second&&count)p.inv=Math.max(p.inv,this.period*.42)
-    if(action==='pierce'||action==='wheel'&&second)this.shots=this.shots.filter(ball=>{
+    // Only a connected landing sends a shock through incoming projectiles.
+    // The area is sampled at impact, never on takeoff or during recovery.
+    if(action==='pierce'||action==='wheel'&&second||action==='plunge'&&count)this.shots=this.shots.filter(ball=>{
       const cut=line?onSegment(ball,start,end)<=ball.r+width:dist(ball,p)<radius
       if(cut)this.emit('spark',ball,b.color,ball.angle,16)
       return !cut
