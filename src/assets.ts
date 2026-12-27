@@ -1,6 +1,6 @@
 export {pose,atlas,type Pose} from './pose.ts'
 const files=import.meta.glob<string>([
-  '../art/actors.webp','../art/{quickdraw-pearl,techniques-pearl,stillwater-ink}.webp','../art/logotype.webp','../art/relics.webp','../art/demonstration.webp',
+  '../art/actors.webp','../art/{quickdraw-pearl,techniques-pearl,stillwater-moon,guard}.webp','../art/logotype.webp','../art/relics.webp','../art/demonstration.webp',
   '../art/abyss-sky.webp','../art/wrecks.webp','../art/remnants.webp','../art/{insignia,parts,horizon,junk,panels,road,quays,relays,convoy,moonwater,surface}.webp',
   '../sound/{wake,reaper}.mp3'
 ],{query:'?url',eager:true,import:'default'})
@@ -14,7 +14,7 @@ export async function loadAssets(progress?:(completed:number,total:number)=>void
   const later:string[]=[]
   let loaded=0
   await Promise.all(entries.map(async ([path,url])=>{
-    const name=path.split('/').pop()!.split('.')[0].replace(/-(pearl|ink)$/,'').replace(/^logotype$/,'logo')
+    const name=path.split('/').pop()!.split('.')[0].replace(/-(pearl|moon)$/,'').replace(/^logotype$/,'logo')
     urls[name]=url
     if(!path.endsWith('.mp3')){
       if(card(path)){later.push(url);return}

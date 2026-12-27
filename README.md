@@ -1,10 +1,10 @@
 # 末日潮汐　AFTERTIDE
 
-**[打开网页，直接试玩](https://lawlietear.github.io/aftertide/)**　·　0.6.5　·　单人动作肉鸽　·　键鼠与触控
+**[打开网页，直接试玩](https://lawlietear.github.io/aftertide/)**　·　0.6.6　·　单人动作肉鸽　·　键鼠与触控
 
-[![凛站在潮汐城的落日下。点击试玩末日潮汐](public/cover.jpg)](https://lawlietear.github.io/aftertide/)
+[![凛在雾角灯塔的月下回眸。点击试玩末日潮汐](public/cover.jpg)](https://lawlietear.github.io/aftertide/)
 
-涨潮淹没了旧城。最后一支车队正在高架上撤离。守花人凛带着一柄长太刀，必须在吞城者截断车队之前击穿它的装甲。
+涨潮淹没了旧城。最后一支车队正在高架上撤离。[守花人凛](art/guard.webp)带着一柄长太刀，必须在吞城者截断车队之前击穿它的装甲。
 
 ## 第一次出刀
 

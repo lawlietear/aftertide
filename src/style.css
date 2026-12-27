@@ -26,10 +26,10 @@ em,b,strong,small{font-style:normal}
 #boot:after{content:"";height:3px;min-width:min(338px,78vw);background:linear-gradient(90deg,#ff4925,#ffdb7c) left center/calc(var(--ready,0)*100%) 100% no-repeat,#66708367;transition:background-size .18s}
 #boot:has(button):after{display:none}
 #poster{background:#0b1019;overflow:hidden}
-#cover{position:absolute;inset:0;background:var(--stillwater) 48% 10%/cover no-repeat;transform-origin:65% 26%;animation:zoom 24s ease-in-out infinite alternate}
+#cover{position:absolute;inset:0;background:var(--stillwater) 36% 10%/cover no-repeat;transform-origin:55% 24%;animation:zoom 24s ease-in-out infinite alternate}
 @keyframes zoom{from{transform:scale(1)}to{transform:scale(1.045) translate(-.38%,.16%)}}
 #poster .smoke{position:absolute;inset:0;background:linear-gradient(90deg,#030c179c,#06142177 34%,transparent 56%),linear-gradient(0deg,#040713bf,transparent 19%);box-shadow:inset 0 0 12vmin 1vmin #01060b72}
-#ash{position:absolute;inset:0;pointer-events:none;overflow:hidden;mask-image:radial-gradient(ellipse 21% 32% at 65% 26%,transparent 54%,#000 100%)}
+#ash{position:absolute;inset:0;pointer-events:none;overflow:hidden;mask-image:radial-gradient(ellipse 21% 32% at 55% 24%,transparent 54%,#000 100%)}
 #ash i{position:absolute;display:block;width:11px;height:6px;border-radius:95% 0 90% 0;background:linear-gradient(33deg,#981c37,#f44648 69%,#ffd79d);animation:drift 6s ease-in-out infinite;opacity:0}
 #ash i:nth-child(3n){background:#fff5ddaa;filter:blur(.8px);width:5px;height:4px}
 @keyframes drift{0%{opacity:0;transform:translate(-18vw,-32vh) rotate(-55deg)}20%,60%{opacity:.93}46%{transform:translate(-3vw,-7vh) rotate(137deg) scaleY(.23)}100%{opacity:0;transform:translate(17vw,21vh) rotate(305deg)}}
@@ -65,7 +65,7 @@ svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 #hud{background:linear-gradient(to bottom,#05071284,transparent 16%,transparent 79%,#02051188);font-variant-numeric:tabular-nums}
 .health{position:absolute;top:23px;left:27px;display:flex;align-items:center;isolation:isolate}
 .idphoto{width:71px;height:71px;background:var(--orange);clip-path:polygon(12% 0,100% 0,88% 100%,0 100%)}
-.idphoto:after{content:'';position:absolute;inset:3px 0 0 2px;width:67px;height:65px;background:var(--stillwater) 69% 15% / 419% auto;clip-path:inherit}
+.idphoto:after{content:'';position:absolute;inset:3px 0 0 2px;width:67px;height:65px;background:var(--guard) 46% 12.5% / 435% auto;clip-path:inherit}
 .vital{margin-left:-4px;width:229px;transform:skewX(-7deg);z-index:-1}
 .healthText{height:28px;display:flex;align-items:baseline;gap:10px;text-shadow:1px 2px 3px #020410;font-size:16px;padding:0 8px 0 10px}
 .healthText strong{font-size:19px;font-weight:900}
@@ -391,7 +391,7 @@ button.moveChoice:hover,button.moveChoice[aria-pressed=true]{background:#3d3342;
 .specimen p{font-size:13px;margin-top:4px;line-height:1.53}
 
 @media (max-aspect-ratio:1/1){
-  #cover{background-position:62% 22%}
+  #cover{background-position:51% 22%}
   #ash{mask-image:radial-gradient(ellipse 48% 28% at 55% 25%,transparent 62%,#000 100%)}
   .home{top:61%}
   #poster .smoke{background:linear-gradient(90deg,#010717be,#01071770 39%,transparent 68%)}
@@ -480,7 +480,7 @@ button.moveChoice:hover,button.moveChoice[aria-pressed=true]{background:#3d3342;
   .card p,.card.branch p,.card.branch small,.modScreen .footer,.modScreen .study,.card small{font-size:18px}
 }
 @media (pointer:coarse) and (max-aspect-ratio:4/5){
-  #cover{background-position:68% 22%}
+  #cover{background-position:61% 22%}
   .home{left:7%;top:66%}
   #poster .smoke{background:linear-gradient(0deg,#04091cf7 7%,#0711218a 45%,transparent 64%)}
   .home .mainButton,.home .scout{min-height:77px;font-size:23px;white-space:nowrap}
