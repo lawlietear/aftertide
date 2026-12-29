@@ -4,7 +4,7 @@ import {burstRadius,foeDefs,inRift,noInput,rupture} from '../src/combat.ts'
 import {dashDuration} from '../src/footwork.ts'
 import {branches} from '../src/odachi.ts'
 import {readRefuge} from '../src/refuge.ts'
-import {finale,Run} from '../src/run.ts'
+import {bossAt,oathTimes,Run} from '../src/run.ts'
 import {at,cp,dist,PI} from '../src/shared.ts'
 
 const dt=1/120,dashTicks=Math.ceil(dashDuration/dt)
@@ -188,7 +188,8 @@ console.log('裂海圣骸半血由实际刀击触发，三扇边界和预警锁�
 
 function pursuit(pressure,changed,moving=true){
   const g=arena(pressure)
-  g.time=finale-dt/2
+  g.nextOath=oathTimes.length
+  g.time=bossAt-dt/2
   step(g,1)
   const b=g.boss
   assert(b&&b.kind===4)

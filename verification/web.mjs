@@ -4,7 +4,7 @@ import {browserCheck} from './browser.mjs'
 import {preview} from 'vite'
 import {strict as assert} from 'node:assert'
 import {writeFileSync,statSync,readdirSync} from 'node:fs'
-const live=process.argv.includes('--live'),base='/aftertide/',label=live?'pages':process.argv[2]??'web'
+const live=process.argv.includes('--live'),base='/aftertide/',label=live?'pages':process.argv.slice(2).find(arg=>!arg.startsWith('--'))??'web'
 const local=live?undefined:await preview({mode:'web',base,logLevel:'warn',build:{outDir:'docs'},preview:{host:'127.0.0.1',port:5322,strictPort:true}})
 const dir='verification/aftertide/'
 const url=live?'https://lawlietear.github.io/aftertide/':'http://127.0.0.1:5322'+base

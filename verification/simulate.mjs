@@ -1,4 +1,4 @@
-import {Run,finale} from '../src/run.ts'
+import {Run,bossAt,finale,populationLimit} from '../src/run.ts'
 import {dist,dir} from '../src/shared.ts'
 import {noInput} from '../src/combat.ts'
 import {pathToFileURL} from 'node:url'
@@ -49,7 +49,7 @@ export function simulate(seed,mode,priorities=null,trace=false){
   const g=new Run(seed),hits=[],timeline=[],slots=[]
   let step=0,pauses=0,high=0,choices=0,checks=0
   let next=10
-  for(;step<120*242;step++){
+  for(;step<120*(finale+1);step++){
     if(g.state==='dead'||g.state==='clear')break
     if(g.state!=='active'){
       const kit=priorities??[4,0,5,1,3,2,8,6,7,10,11,9]
@@ -66,13 +66,13 @@ export function simulate(seed,mode,priorities=null,trace=false){
     g.cues.length=0
     if(step%30===0){
       if (![g.p,...g.foes,...g.scrap,...g.rockets].every(e=>Number.isFinite(e.x+e.y)))throw Error('Invalid coordinates')
-      if(g.foes.length>102||g.p.hp<0||g.p.hp>g.p.max||g.p.charges>2||g.p.charges<0||g.p.heat>100)throw Error('Invariant failed')
+      if(g.foes.length>populationLimit||g.p.hp<0||g.p.hp>g.p.max||g.p.charges>2||g.p.charges<0||g.p.heat>100)throw Error('Invariant failed')
       checks++
     }
     if(g.time>=next){timeline.push([next,g.p.hp,g.level,g.kills,g.foes.length,g.casts,g.reverse,g.boss?.hp]);next+=10}
   }
   if(trace)console.log({hits,timeline,slots})
-  return {mode,seed,status:g.state,sec:+g.time.toFixed(2),freeze:+pauses.toFixed(2),boss:g.time<finale?null:+(g.time-finale).toFixed(2),kills:g.kills,max:g.record,level:g.level,attacks:g.attacks,draws:g.draws,slides:g.counters,tides:g.tides,choices,hp:g.p.hp,damageTaken:hits.reduce((v,e)=>v+e[1],0),reverses:g.reverse,ults:g.casts,boxes:g.boxes,peak:high,checks}
+  return {mode,seed,status:g.state,sec:+g.time.toFixed(2),freeze:+pauses.toFixed(2),boss:g.time<bossAt?null:+(g.time-bossAt).toFixed(2),slain:g.bossSlain,kills:g.kills,max:g.record,level:g.level,attacks:g.attacks,draws:g.draws,slides:g.counters,tides:g.tides,choices,hp:g.p.hp,damageTaken:hits.reduce((v,e)=>v+e[1],0),reverses:g.reverse,ults:g.casts,boxes:g.boxes,peak:high,checks}
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const runs=[]

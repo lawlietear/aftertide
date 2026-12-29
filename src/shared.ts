@@ -14,10 +14,10 @@ export {separate as limit} from './blocks.ts'
 export const ICE='#6dfcff',AMBER='#ff9736',PINK='#ff335a',MINT='#90ffc4'
 export const ROSE='#ff2348',PEARL='#ffefd3'
 export const bodySize=1.55
-export const unitScale=[2.17,1.95,2.04,2.22,3.1,1.45,1.48,1.85,1.68,2.25,1.47]
+export const unitScale=[2.17,1.95,2.04,2.22,3.1,1.45,1.48,1.85,1.68,2.25,1.47,1.44,1.46,1.45,1.86,1.53]
 // The alternate boss occupies frame group 9. Archive and loot IDs are
 // species IDs, so the tenth species uses the next available group.
-export const foeModel=(kind:number,changed=false)=>changed?9:kind===9?10:kind
+export const foeModel=(kind:number,changed=false)=>changed?9:kind>=9?kind+1:kind
 export type Action='idle'|'run'|'dash'|'cut'|'rise'|'split'|'hurt'|'vent'|'glide'|'bank'|'coast'|'load'|'iai'|'skate'|'tide'|'salute'|Finisher
 export interface Unit extends P {
   angle:number;moving:number;action:Action;phase:number;flash:number

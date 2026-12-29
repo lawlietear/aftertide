@@ -15,9 +15,11 @@ if(process.platform==='darwin')execFileSync('/usr/bin/swift',['-e','import CoreG
 const b=await webkit.launch({headless:true,env:{...process.env,TMPDIR:resolve('temp')}})
 try{
  const rows=[]
- for(const touch of [false,true]){
-   const name=tag+(touch?'-touch':'')
-   const view=touch?{width:844,height:390}:{width:1280,height:720}
+ const current=!live&&process.argv.includes('--tides')
+ for(const layout of ['desktop','touch',...(current?['portrait']:[])]){
+   const touch=layout!=='desktop'
+   const name=tag+(touch?'-'+layout:'')
+   const view=layout==='portrait'?{width:390,height:844}:touch?{width:844,height:390}:{width:1280,height:720}
    const ctx=await b.newContext({hasTouch:touch,isMobile:touch,viewport:view,deviceScaleFactor:1})
    if(!live)await ctx.route(/^https?:/,r=>r.abort())
    const p=await ctx.newPage()
@@ -67,6 +69,16 @@ try{
    await p.waitForTimeout(400)
    const choices=await p.locator('.card h3').allTextContents()
    await press('[data-slot="1"]','2')
+   if(current&&touch){
+     assert.equal(await p.locator('[aria-pressed=true].card').count(),1)
+     await p.locator('.bookOpen').tap()
+     await p.locator('[data-chapter="2"]').tap()
+     assert.equal(await p.locator('.journal section').count(),10)
+     await p.locator('[data-act=closeBook]').tap()
+     await p.waitForTimeout(380)
+     assert.equal(await p.locator('[data-slot="1"]').getAttribute('aria-pressed'),'true')
+   }
+   if(!live&&touch)await p.locator('.commit').tap()
    await p.locator('#level').filter({hasText:'LV 2'}).waitFor()
    await press('#dash','Space')
    await p.locator('#dash.recall').waitFor({timeout:1900})
@@ -85,7 +97,7 @@ try{
    if(!live)assert.deepEqual(requests,[])
    assert(data.audio.some(s=>Math.abs(s-19.654)<.05))
    assert(data.webgl2&&+data.kills>0&&!data.hidden)
-   rows.push({live,touch,view,choices,level:2,dash:true,fold:true,paused:true,engine:b.version(),http:requests.length,...data})
+   rows.push({live,touch,view,book:current&&touch,choices,level:2,dash:true,fold:true,paused:true,engine:b.version(),http:requests.length,...data})
    await ctx.close()
  }
  writeFileSync(base+tag+'.json',JSON.stringify(rows,null,2)+'\n')

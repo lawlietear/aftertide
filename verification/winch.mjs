@@ -2,7 +2,7 @@
 // run at the shipping fixed timestep. The only placements are in this fixture.
 import assert from 'node:assert/strict'
 import {mkdirSync,writeFileSync} from 'node:fs'
-import {Run} from '../src/run.ts'
+import {cacheTimes,Run} from '../src/run.ts'
 import {foeDefs,noInput,hawserRadius} from '../src/combat.ts'
 import {at,cp,dir,dist,limit,PI,foeModel} from '../src/shared.ts'
 import {block} from '../src/blocks.ts'
@@ -10,7 +10,7 @@ const step=(g,keys)=>g.update(1/120,{...noInput(),...keys})
 const advance=(g,n)=>{for(let i=0;i<n;i++)step(g)}
 function field(seed){
   const g=new Run(seed)
-  Object.assign(g,{foes:[],elite:2,swarm:9,formation:3,nextSpawn:2000})
+  Object.assign(g,{foes:[],elite:7,swarm:30,formation:10,nextSpawn:2000,nextOath:3})
   return g
 }
 function ready(){
@@ -28,16 +28,16 @@ for(let i=0;i<180;i++){
   const g=field(1986+i),b=block(i%13-6,Math.floor(i/13)-7)
   const loc=limit(at(b,PI*.19*i,Math.floor(i*194.3)%880),14)
   Object.assign(g.p,loc)
-  for(const t of [16,61,106]){
+  for(const t of cacheTimes){
     g.time=t;step(g)
     const box=g.caches.at(-1)
-    assert.equal(box.guarded,t!==16)
+    assert.equal(box.guarded,t!==cacheTimes[0])
     box.t=1
     const q=limit(at(box,dir(box,g.p),510),14)
     Object.assign(g.p,q)
     step(g)
     const e=box.guard
-    if(t===16){assert(!e);continue}
+    if(t===cacheTimes[0]){assert(!e);continue}
     report.placements++
     if(!e)continue
     report.guards++
@@ -113,7 +113,7 @@ for(const side of [-1,1]){
   assert(g.scrap.every(s=>Number.isFinite(s.value)))
   report.checks.push(['kill and occupy',g.boxes])
 }
-const target='verification/aftertide/'
+const target='verification/tides12/'
 mkdirSync(target,{recursive:true})
 writeFileSync(target+'winch.json',JSON.stringify(report,null,2)+'\n')
 console.log(report)

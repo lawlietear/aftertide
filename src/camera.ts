@@ -25,10 +25,11 @@ export class Camera {
   }
   draw(g:Combat,dt:number,wall:number,extra?:()=>void){
     const f=this.effects,w=this.world,c=this.ctx
+    if(!dt&&wall&&f.contact)w.actor.edge.hold(wall)
     f.step(dt,wall,this.motion)
-    for(const e of g.cues)f.receive(e)
+    f.batch(g.cues,w,this.motion)
     g.cues.length=0
-    w.draw(g,dt,f.lights(),f.shake,this.motion?f.zoom:0,f.flash,this.fade)
+    w.draw(g,dt,f.lights(),f.shake,this.motion?f.zoom:0,this.motion?f.flash:0,this.fade,f.contact,this.motion)
     c.clearRect(0,0,w.width,720)
     f.paint(c,w,g,extra,this.motion)
   }

@@ -8,6 +8,8 @@ import {finishMoves} from '../src/odachi.ts'
 import {contactPhase} from '../src/pose.ts'
 import {art,loadAssets} from '../src/assets.ts'
 import {bodySize} from '../src/shared.ts'
+import {poseAt,keys} from '../rig/rin/clips.mjs'
+import {Motion} from '../rig/rin/motion.mjs'
 
 const W=1536,H=864,half=W/2,fps=30
 const target=document.querySelector('#demo')
@@ -17,11 +19,13 @@ renderer.setSize(half,H,false)
 renderer.setClearColor(0,0)
 const scale=4.16,cam=new T.OrthographicCamera(-half/(2*scale),half/(2*scale),574/scale,(574-H)/scale,1,710)
 const [file]=await Promise.all([
- new GLTFLoader().loadAsync(new URL('../rig/Rin-Aftertide.glb',import.meta.url).href),loadAssets(),
+ new GLTFLoader().loadAsync(new URL('../rig/Rin-Camellia.glb',import.meta.url).href),loadAssets(),
  document.fonts.load('normal 22px Head'),document.fonts.load('800 22px Numeral')
 ])
-const rig=file.scene,model=rig.getObjectByName('Rin_K07')
-if(model.skeleton.bones.length!==47||file.animations.length!==20)throw Error('Missing joints or clips')
+const rig=file.scene,model=rig.getObjectByName('Rin_Camellia')
+const joints=model.skeleton.bones.length
+if(joints!==150||!rig.getObjectByName('waist')||!rig.getObjectByName('ribcage')||file.animations.length!==20)
+  throw Error('Missing joints or clips')
 model.material.flatShading=true
 model.material.needsUpdate=true
 scene.add(rig)
@@ -44,12 +48,23 @@ floor.material.depthWrite=false
 scene.add(floor)
 const stage=document.createElement('canvas'),effects=document.createElement('canvas')
 const shot=new Camera(stage,effects)
+// Show the isolated authored take on the game camera. Live foot planting
+// during free play still uses the player's actual movement and input buffer.
+class Isolated extends Motion{
+ pose(p){
+  this.bones=poseAt(p.action,p.phase,p.angle*180/Math.PI)
+  this.frame=this.bones.f;this.yaw=this.frame.yaw
+  this.visualPhase=p.phase
+  return this.yaw*180/Math.PI
+ }
+}
+shot.world.actor.motion=new Isolated()
 const sim=new Combat(11704),player=sim.p
 shot.resize(1280,720,1)
 const steps=[
- ['idle','待机',84],['run','奔跑',67],['cut','下斩',30],['rise','上挑',28],
- ['split','回旋',40],['dash','冲刺',22],['hurt','受击',22],['vent','过载',53],
- ['glide','疾行',63],['bank','急转',42],['coast','收势',37],
+ ['idle','待机',84],['run','轻步',67],['cut','下斩',30],['rise','上挑',28],
+ ['split','回旋',40],['dash','闪避',22],['hurt','受击',22],['vent','过载',53],
+ ['glide','奔跑',63],['bank','漂移',42],['coast','收势',37],
  ['load','蓄力',37],['iai','拔刀',58],['skate','滑斩',44],['tide','逆潮',55],
  ['plunge','落星',52],['wheel','千瓣绯旋',60],['cross','交错斩',46],['pierce','穿云',42],['salute','振刀',55]
 ]
@@ -82,7 +97,7 @@ function skeleton(alpha){
   j.getWorldPosition(pos);pos.project(cam)
   return [(pos.x+1)*half*.5,(1-pos.y)*H*.5]
  }
- const joints=model.skeleton.bones.filter(b=>!/root|temple|edge_base|hair_anchor|panel|under_|wisp_|hair_tip/.test(b.name))
+ const joints=model.skeleton.bones.filter(b=>!/root|pendant|lock|edge_|steel|panel|empty_hand|collar|ribcage/.test(b.name))
  c.globalAlpha=alpha
  for(const b of joints){
    if(!b.parent?.isBone||b.parent.name==='root')continue
@@ -137,7 +152,7 @@ function tick(i){
  const landing=Math.round(contact*(span-1))
  const strike=!!contact
  const step=strike&&i-start===landing?contact:u
- const pose=act==='idle'?(sim.time*.91)%1:act==='run'?u*3.3%1:act==='glide'?u*2.7%1:step
+ const pose=act==='idle'?u*2%1:act==='run'?u*3.3%1:act==='glide'?u*2.7%1:step
  const yaw=act==='idle'?(-71+94*S(clamp(u*1.49))):act==='run'?23-35*S(u):20
  const angle=yaw*Math.PI/180
  const orientation=angle
@@ -153,7 +168,7 @@ function tick(i){
  cam.lookAt(0,0,0);cam.updateMatrixWorld(true)
  renderer.render(scene,cam)
  const x=-550+clamp((i-84)/66)*436+clamp((i-249)/21)*321+clamp((i-346)/62)*498
- Object.assign(player,{x,y:-151,action:act,dash:act==='dash'&&u<1?.1:0,angle,phase:pose,moving:pose})
+ Object.assign(player,{x,y:-151,action:act,dash:act==='dash'&&u<1?.1:0,angle,phase:pose,moving:pose,gait:act==='glide'?1:0})
  const dt=(i-previous)/fps
  if(i===0||dt<0||dt>.18||i===start){shot.reset(sim);trace.length=0}
  // Static clip study. Disable the game transition from the preceding
@@ -164,7 +179,8 @@ function tick(i){
  const tip3D=model.skeleton.bones.find(b=>b.name==='edge_tip').getWorldPosition(new T.Vector3()).project(cam)
  const [tx,ty]=shot.world.current.tip
  const delta=Math.hypot(half*tip3D.x*.5-tx*scale,H*(.5-.5*tip3D.y)-574-ty*scale)/scale
- if(!Number.isFinite(delta)||delta>2.3)throw Error('Live and exported blade mismatch '+[act,i,delta])
+ window.maxTipError=Math.max(window.maxTipError??0,delta)
+ if(!Number.isFinite(delta)||delta>.35)throw Error('Live and exported blade mismatch '+[act,i,delta])
  flat(0,0,W,H,ink)
  halo(389,448,672,518,'#20384c')
  halo(394,319,439,366,'#71372d99')
@@ -187,9 +203,9 @@ function tick(i){
   const left=h===0
   flat(h+46,58,5,61,left?orange:ice)
   write(left?'01    /    GLB':'02    /    HD-2D',h+72,74,'800 19px Numeral',left?orange:ice)
-  write(left?'三维骨骼动作':'像素角色与实时飘带',h+71,cap,'900 32px '+sans,cream)
-  const annotation=strike?'刀尖轨迹  ·  命中姿态 '+Math.round(contact*100)+'%':'2 条飘带  ·  每条 10 节'
-  write(left?'47 个关节':annotation,h+half-41,cap,'600 18px '+sans,'#becbd5','right')
+  write(left?'三维骨骼动作':'像素角色与衣发跟随',h+71,cap,'900 32px '+sans,cream)
+  const annotation=keys(act).length+' 个主姿势'+(strike?'  ·  接触 '+Math.round(contact*100)+'%':'')
+  write(left?joints+' 根骨骼':annotation,h+half-41,cap,'600 18px '+sans,'#becbd5','right')
  }
  flat(0,733,W,131,'#060e18ef')
  flat(0,733,W,2,'#465972')

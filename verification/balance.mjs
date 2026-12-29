@@ -5,12 +5,12 @@ import {arts} from '../src/arts.ts'
 import {noInput,onSegment} from '../src/combat.ts'
 import {branches} from '../src/odachi.ts'
 import {readRefuge,settleRefuge} from '../src/refuge.ts'
-import {builds,firstEvolution,pressures,Run} from '../src/run.ts'
+import {builds,finale,firstEvolution,pressures,Run} from '../src/run.ts'
 import {at,dir,dist,PI} from '../src/shared.ts'
 
 // Run with Node 24.21.0 and --experimental-strip-types. These controllers
 // emit the same discrete inputs as the normal entry point.
-const dt=1/120,worldLimit=330
+const dt=1/120,worldLimit=finale+1
 const seeds=[110,247,509,1907]
 const players=[
   {id:'新手',think:.20,cut:.43,draw:2.7,dash:1.13,warning:.125,retreat:3,art:4,menu:.65},
@@ -66,7 +66,7 @@ function controller(profile,school,experience){
     const gap=foe?dist(p,foe)-foe.radius:Infinity
     const crowd=foes.filter(e=>dist(p,e)-e.radius<235).length
     if(!g.caches.includes(targetBox))targetBox=null
-    if(!targetBox&&!boss&&experience>0){
+    if(!targetBox&&!boss&&(experience>0||profile.seekCache)){
       const box=g.caches[0]
       if(box&&(g.boxes<2||p.hp<p.max*.66)&&dist(box,p)<(experience===2?1420:1170))targetBox=box
     }
@@ -94,7 +94,7 @@ function controller(profile,school,experience){
     const canDash=!p.dash&&g.dashLock<=.045&&t>=nextDash
     const recall=g.anchor&&foe&&onSegment(foe,p,g.anchor)<foe.radius+55
     if(danger&&p.inv<.04&&!p.dash){
-      if(guard>=0&&experience>0){
+      if(guard>=0&&(experience>0||profile.useMirror)){
         keys.art=guard
         keys.artAim=dir(p,danger)
       }else if(canDash&&(p.charges>=1||g.anchor)){
@@ -160,11 +160,12 @@ function controller(profile,school,experience){
 }
 
 function pick(g,school,experience){
+  if(g.state==='oath')return 19+(school.id-16+(process.argv.includes('--mix-oaths')?g.oathCount:0))%3
   if(g.state==='evolve'){
     return g.offered.find(id=>branches[id-firstEvolution].move===school.move)??g.offered[0]
   }
   if(g.state==='cargo'){
-    const priority=g.p.hp<g.p.max*.54?[12,13,14,15]:[13,14,15,12]
+    const priority=g.p.hp<g.p.max*.54?[22,12,13,14,23,15]:[13,14,15,22,23,12]
     return priority.find(id=>g.offered.includes(id))
   }
   const priority=g.p.hp<g.p.max*.43?[10,school.id,...school.gear]:[school.id,...school.gear]
@@ -176,15 +177,14 @@ function pick(g,school,experience){
   return id??g.offered[0]
 }
 
-function play(seed,experience,school,pressure,pair,grown){
-  const profile=players[experience]
+function play(seed,experience,school,pressure,pair,grown,profile=players[experience],Game=Run){
   const refuge=readRefuge({ranks:grown?[2,2,2,2,2]:undefined,
     highestClear:pressure===2?1:0,achievements:pressure?['clear']:[]})
-  const g=new Run(seed,false,{pair,pressure,refuge})
+  const g=new Game(seed,false,{pair,pressure,refuge})
   const player=controller(profile,school,experience)
   const links=[0,0,0]
   let hitStop=0,menus=0,bossStart=null,learned=null,evolved=null,learnLevel=null,evolveLevel=null,received=0
-  let bossOpen=0,breaks=0,cables=0
+  let bossOpen=0,breaks=0,cables=0,slainAt=null,peak=0
   const guards=new Set()
   const finishHits={},hurtBy={}
   const landings={}
@@ -209,6 +209,8 @@ function play(seed,experience,school,pressure,pair,grown){
     }
     g.update(dt,player.poll(g))
     if(g.boss&&bossStart===null)bossStart=g.time
+    if(g.bossSlain&&slainAt===null)slainAt=g.time
+    peak=Math.max(peak,g.foes.length)
     if(g.boss&&g.exposed>0)bossOpen+=dt
     if(waves.length<g.wave)waves.push({time:rounded(g.time),hp:g.p.hp,level:g.level,kills:g.kills})
     for(const e of g.cues){
@@ -216,7 +218,7 @@ function play(seed,experience,school,pressure,pair,grown){
         received+=e.value
         hurtBy[g.lastHarm]=(hurtBy[g.lastHarm]??0)+e.value
       }
-      if(e.name==='break')breaks++
+      if(e.name==='break'&&e.word?.includes('护甲'))breaks++
       if(e.name==='spawn'){
         for(const box of g.caches)if(box.guard)guards.add(box.guard.id)
       }
@@ -235,7 +237,7 @@ function play(seed,experience,school,pressure,pair,grown){
   return {
     seed,player:profile.id,school:school.name,branch:school.move,pressure,pair:pair.map(i=>arts[i].name).join('+'),grown,status,
     seconds:rounded(g.time),approxWall:rounded(g.time+hitStop+menus),hitStop:rounded(hitStop),
-    reachedBoss:bossStart!==null,bossSeconds:bossStart===null?null:rounded(g.time-bossStart),
+    peak,bossSlain:g.bossSlain,reachedBoss:bossStart!==null,bossSeconds:bossStart===null?null:rounded((slainAt??g.time)-bossStart),
     bossHP:g.boss?rounded(Math.max(0,g.boss.hp)/g.boss.max):null,bossOpen:rounded(bossOpen),breaks,
     learned:learned===null?null:rounded(learned),evolved:evolved===null?null:rounded(evolved),learnLevel,evolveLevel,
     guarded:guards.size,cables,winchKill:g.discoveries.has(9),kills:g.kills,peakCombo:g.record,level:g.level,received,hp:g.p.hp,crystals:settled.earned,
@@ -258,11 +260,15 @@ function report(xs){
     '刀法局数':xs.filter(r=>r.learned!==null).length,'刀法中位秒':median(xs.map(r=>r.learned)),
     '进化局数':xs.filter(r=>r.evolved!==null).length,'进化中位秒':median(xs.map(r=>r.evolved)),
     '存活中位秒':median(xs.map(r=>r.seconds)),'击破中位':median(xs.map(r=>r.kills)),
-    '通关首领秒':median(wins.map(r=>r.bossSeconds)),'潮晶中位':median(xs.map(r=>r.crystals)),
+    '击破首领':wins.filter(r=>r.bossSlain).length,'首领中位秒':median(wins.filter(r=>r.bossSlain).map(r=>r.bossSeconds)),'潮晶中位':median(xs.map(r=>r.crystals)),
     '刀印中位':median(xs.map(r=>r.sealsUsed)),'斩飞中位':median(xs.map(r=>r.rebounds))
   }
 }
 
+// Let the paired study reuse the exact same player, input and loot policies.
+export {play,players,schools}
+if(import.meta.main)main()
+function main(){
 const files=['src/run.ts','src/combat.ts','src/odachi.ts','src/refuge.ts','src/arts.ts','src/pose.ts',
   'src/footwork.ts','src/blocks.ts','src/shared.ts','art/anim.json']
 const source=Object.fromEntries(files.map(file=>[file,createHash('sha256')
@@ -294,8 +300,9 @@ console.table(byPlayer)
 console.table(bySchool)
 console.table(byPair)
 if(process.argv.includes('--json')){
-  const out=option('--json','verification/aftertide/balance.json')
+  const out=option('--json','verification/tides12/balance.json')
   mkdirSync(dirname(out),{recursive:true})
   writeFileSync(out,JSON.stringify({node:process.version,source,seeds:seeds.slice(0,seedCount),
     worldLimit,players,schools,loadouts,byPlayer,bySchool,byPair,runs},null,2)+'\n')
+}
 }

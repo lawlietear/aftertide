@@ -80,9 +80,9 @@ export function weather(c:CanvasRenderingContext2D,w:Stage,v:View){
     if(pos.x<0||pos.x>W||pos.y<0||pos.y>810)continue
     if(p.y-e.y>755)continue
     const charge=(e.wind>0?.52:.2)*clamp((e.y-p.y+755)/135)
-    const h=e.changed?108:[21,28,48,66,135,55,29,82,30,28][e.kind]
-    const light=e.changed?'#39dbec':e.kind===8?'#ff812d':e.kind===2?'#ff0165':e.kind===5?'#54e3ff':e.kind===7?'#f866be':'#ff1838'
-    const cx=pos.x+cos(e.angle)*(e.changed?17:[12,25,8,15,57,17,22,24,8,31][e.kind])*pos.k
+    const h=e.changed?108:[21,28,48,66,135,55,29,82,30,28,46,20,47,72,55][e.kind]
+    const light=e.changed?'#39dbec':e.kind===8?'#ff812d':e.kind===2?'#ff0165':e.kind===5?'#54e3ff':e.kind===7?'#f866be':e.kind===12?'#b0f05c':e.kind===14?'#cb74ff':'#ff1838'
+    const cx=pos.x+cos(e.angle)*(e.changed?17:[12,25,8,15,57,17,22,24,8,31,17,18,1,17,8][e.kind])*pos.k
     glow(c,cx,pos.y-(h+e.lift)*pos.k,28*pos.k*(e.kind===4?2:1),light,charge)
     glow(c,cx,pos.y+4,52*pos.k,light,charge*.78,22)
   }

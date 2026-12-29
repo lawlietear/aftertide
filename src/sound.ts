@@ -145,9 +145,15 @@ export class Mix {
       return
     }
     if(!this.pass('impact',e.source==='dash'?.083:.047))return
+    if(e.guarded){
+      this.sample('hilt',.57,1.41,pan)
+      this.sample('grit',.28,1.26,pan,.012,-pan*.7)
+      this.sample('spark',.18,1.12,pan,.018)
+      return
+    }
     const lift=e.form===1,spin=e.form===2,draw=e.form===3,dash=e.source==='dash'
-    const heavy=e.heavy||spin,armor=kind===3||kind===4||kind===6||kind===9
-    const pitch=[1.09,.98,1.2,.89,.78,1.23,.97,.8,1.16,.84][kind]
+    const heavy=e.heavy||spin,armor=kind===3||kind===4||kind===6||kind===9||kind===13
+    const pitch=[1.09,.98,1.2,.89,.78,1.23,.97,.8,1.16,.84,1.24,1.05,1.28,.79,1.32][kind]
     const group=clamp((count-1)*.31)
     // A single leading edge, a close low impact and the material giving
     // way. Take the strongest target for the body of a multi-hit stroke.
@@ -206,13 +212,14 @@ export class Mix {
         case 'finish':{
           const side=Math.cos(e.angle)
           if(e.move==='plunge'){
+            if(!e.value){this.sample('spray',.29,1.08,pan);break}
             this.sample('pound',.81,.79,pan)
             this.sample('split',.45,.81,pan,.032)
             this.sample('shatter',.44,.87,pan,.039)
           }else if(e.move==='wheel'){
             this.sample('sweep',.46,e.variant?1.09:1.28,side*.52,0,-.95*side,.197)
-            if(e.variant)this.sample('slice',.63,.83,pan)
-          }else if(e.move==='cross')this.sample(e.variant?'tear':'sever',.68,e.variant?.82:1.22,-side*.39,0,side*.78)
+            if(e.variant&&e.value)this.sample('slice',.63,.83,pan)
+          }else if(e.move==='cross')this.sample(e.value?e.variant?'tear':'sever':'whip',e.value?.68:.4,e.variant?.82:1.22,-side*.39,0,side*.78)
           else if(e.move==='pierce')this.sample('arc',.54,1.67,-side*.53,0,side*.95)
           else if(e.move==='sun')this.sample('spark',.45,.77,pan,.03)
           else this.sample('whip',.75,.86,pan,.009)
@@ -223,7 +230,10 @@ export class Mix {
           if(this.pass('sight',.27))this.sample('spark',.19,1.45,pan)
           break
         case 'pincer':
-          if(this.pass('claw',.19))this.sample('snap',.34,.76,pan)
+          if(this.pass('claw',.19)){
+            this.sample('snap',.34,.76,pan)
+            if(e.variant===13)this.sample('slam',.43,.82,pan,.014)
+          }
           break
         case 'abyss':
           this.sample('arc',.34,.67,pan)
@@ -334,6 +344,28 @@ export class Mix {
           this.layer('sine',101,36,.44,.33,pan)
           break
         case 'danger':case 'shot':
+          // One short earcon per wind-up family. Do not schedule the
+          // strike in advance, since a parry can still interrupt it.
+          if(e.name==='danger'&&e.variant!==undefined&&e.variant>=10){
+            if(Math.abs(px-e.x)>670||!this.pass('warn'+e.variant,.68)||!this.pass('pressure',.136))break
+            if(e.variant===10){
+              this.sample('wisp',.25,1.23,pan)
+              if(e.value===14)this.sample('wisp',.21,1.49,pan,.104)
+            }else if(e.variant===11){
+              this.sample('grit',.24,1.18,pan)
+              this.sample('tap',.27,1.41,pan,.086)
+            }else if(e.variant===12){
+              this.sample(e.value===16?'ice':'whisper',.21,e.value===16?.74:1.25,pan)
+            }else if(e.variant===13){
+              this.sample('scrape',.31,.74,pan)
+              this.sample('hilt',.36,.83,pan,.073)
+            }else this.sample('whisper',.29,1.68,pan,0,-pan*.36)
+            break
+          }
+          if(e.name==='shot'&&e.variant===14){
+            if(this.pass('scales',.35))this.sample('fleck',.29,1.61,pan,0,-pan)
+            break
+          }
           if(e.name==='danger'&&e.variant===9){
             this.sample('scrape',.26,.81,pan)
             this.sample('whisper',.2,1.27,pan,.23)
@@ -375,6 +407,10 @@ export class Mix {
         case 'storm':{
           const d=Math.cos(e.angle)
           const end=e.variant===4
+          if(!events.some(cue=>cue.name==='hit'&&cue.source==='ult')){
+            this.sample('sweep',.43,end?.91:1.17,-d*.41,0,d*.8)
+            break
+          }
           this.sample(end?'slam':e.variant!%2?'tear':'slice',end?.89:.48,end?.71:1.1-(e.variant??0)*.069,-d*.41,0,d*.8)
           if(end)this.sample('shatter',.6,.78,0,.052)
           else this.sample('body',.41,1.29-(e.variant??0)*.09,d*.14,.008)

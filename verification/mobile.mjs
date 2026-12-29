@@ -32,6 +32,19 @@ await browserCheck(url,async p=>{
  await tap('[data-act=school]')
  await tap('[data-act=bestiary]')
  await shot('foes')
+ if(!live){
+   await tap('[data-pack="1"]')
+   await tap('[data-pack="2"]')
+   await shot('breakers')
+   assert.match(await p.locator('.specimen').first().innerText(),/裂帆鳐/)
+   await tap('[data-opponent="14"]')
+   await p.locator('#practice').waitFor()
+   assert.equal(await p.locator('#stage').innerText(),'织夜蛾')
+   await tap('#practice')
+   assert.equal(await p.locator('#stage').innerText(),'织夜蛾')
+   await tap('#tryBranch')
+   assert.equal(await p.locator('[data-pack="2"]').getAttribute('aria-pressed'),'true')
+ }
  await tap('[data-act=refuge]')
  await tap('[data-act=tour]')
  await p.locator('#hud').waitFor()
@@ -64,7 +77,9 @@ await browserCheck(url,async p=>{
  await tap('#skill');await wait(322)
  for(let i=0;i<55&&!await p.locator('.offers').isVisible();i++){await tap('#attack');await wait(129)}
  await p.locator('.offers').waitFor({timeout:3500});await shot('pick')
- await tap('[data-slot="0"]');await p.locator('#hud').waitFor()
+ await tap('[data-slot="0"]')
+ if(!live)await tap('.commit')
+ await p.locator('#hud').waitFor()
  const level=await p.locator('#level').innerText()
  assert.equal(level,'LV 2')
  const check={live,device:'Chrome touch emulation',sizes:['390x844','844x390','320x568'],kit:['雷织','霜庭'],drill:'贯日',touch:true,rotate:true,pause:true,level}

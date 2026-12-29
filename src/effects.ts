@@ -1,19 +1,19 @@
 import {bodySize} from './performer.ts'
 import {battleArts,castLight,deepImpact,finisher,outbreak,traceBlade,weaponLink,warning} from './arts-fx.ts'
-import {Run} from './run.ts'
+import {Run,waveTime} from './run.ts'
 import {Skid} from './skid.ts'
 import {swordFX,petal,pinions,slipstream} from './blade.ts'
-import {art,atlas} from './assets.ts'
-import {hawserRadius,type Combat,type Cue} from './combat.ts'
+import {art} from './assets.ts'
+import {hawserRadius,sailLanes,sailWidth,type Combat,type Cue} from './combat.ts'
 import {type P,type Glow,clamp,sin,cos,mix,at,cp,TAU,PI,dir,rangeRandom,ICE,PINK,AMBER,MINT} from './shared.ts'
-import type {Stage} from './stage.ts'
+import type {Stage,Contact} from './stage.ts'
 import {glow,star,weather} from './weather.ts'
 
 type C=CanvasRenderingContext2D
-type Event=Cue & {age:number;id:number;low?:boolean}
+type Event=Cue & {age:number;born:number;id:number;low?:boolean;crowd?:boolean;tangent?:number;height?:number}
 type Dust=P & {xv:number;yv:number;h:number;dh:number;t:number;duration:number;color:string;chip:boolean;size:number}
 type FloatText=P & {count:number;target?:number;source?:string;up:boolean;aux:boolean;text:string;heavy:boolean;friend:boolean;hurt:boolean;age:number;h:number;side:number}
-const heights=[25,33,57,66,133,57,32,88,33,40,40]
+const heights=[25,33,57,66,133,57,32,88,33,40,46,20,52,59,55]
 const white='#fffbe2'
 const pass=(v:number)=>1-(1-clamp(v))**3
 const rgb=(color:string)=>[1,3,5].map(i=>parseInt(color.slice(i,i+2),16)/255)
@@ -28,8 +28,12 @@ function polygon(c:C,pts:P[],color:string){
   path(c,pts);c.closePath();c.fillStyle=color;c.fill()
 }
 function spindle(c:C,a:P,b:P,w:number,color:string,bias=.52){
-  const m={x:mix(a.x,b.x,bias),y:mix(a.y,b.y,bias)},theta=dir(a,b)
-  polygon(c,[a,at(m,theta+PI/2,w),b,at(m,theta-PI/2,w*.65)],color)
+  const dx=b.x-a.x,dy=b.y-a.y,d=Math.sqrt(dx*dx+dy*dy)
+  if(!d)return
+  const x=a.x+dx*bias,y=a.y+dy*bias,u=-dy*w/d,v=dx*w/d
+  c.beginPath();c.moveTo(a.x,a.y);c.lineTo(x+u,y+v)
+  c.lineTo(b.x,b.y);c.lineTo(x-u*.65,y-v*.65);c.closePath()
+  c.fillStyle=color;c.fill()
 }
 function slashBeam(c:C,a:P,b:P,w:number,color:string,whiteCore=true){
   c.save()
@@ -57,6 +61,19 @@ function crescent(c:C,center:P,rx:number,ry:number,angle:number,a:number,b:numbe
     back.push({x:center.x+x1-k*cos(theta+angle),y:center.y+y1-k*sin(theta+angle)})
   }
   polygon(c,pts.concat(back.reverse()),color)
+}
+// Ground fragments are static after impact. Keep their perspective and
+// fade live, but avoid repainting every shard for every frame of a crowd.
+let debris:HTMLCanvasElement|undefined
+function debrisSheet(){
+  const buf=document.createElement('canvas'),ctx=buf.getContext('2d')!
+  buf.width=128*8;buf.height=128
+  for(let j=0;j<8;j++)for(let i=0;i<10;i++){
+    const a=i*18.45+j*TAU/8,r=5.25*i,s=Math.ceil(2+11*(1-i/10))
+    ctx.fillStyle=i%3?'#1e0c1b':'#58132e'
+    ctx.fillRect(Math.round(j*128+64+r*cos(a)),Math.round(64+r*sin(a)),Math.ceil(s*1.58),s)
+  }
+  return buf
 }
 // A short shutter over the upper lane, once per wave during the protected wind-up.
 function visor(c:C,width:number,elapsed:number,limit:number){
@@ -118,6 +135,7 @@ export class Effects {
 
   private pixels=document.createElement('canvas')
   private drift=new Skid()
+  contact?:Contact
   private fullContact=-1
   private wakes:(P & {born:number;axis:number;dash:boolean})[]=[]
   private visorWave=-1
@@ -170,9 +188,14 @@ export class Effects {
     c.restore()
   }
   private shower(e:Event,burst:boolean){
-    const h=(heights[e.variant??0]??31)+(e.lift??0)
-    const crowded=this.sparks.length>96
-    const n=burst?crowded?4:8:e.heavy?crowded?6:13:e.source==='main'?8:3
+    const h=e.height??((heights[e.variant??0]??31)+(e.lift??0))
+    const priority=e.id===this.fullContact||e.variant===4||e.name==='damage'
+    const crowded=e.crowd||this.sparks.length>96
+    // Reserve visible fragments for the newest blade contact. Every
+    // target still receives its own wound, recoil, damage and ground mark.
+    if(!priority&&this.sparks.length>=182)return
+    const count=burst?crowded?4:8:crowded?2:e.heavy?13:e.source==='main'?8:3
+    const n=priority?(e.heavy?13:8):this.sparks.length>=132?1:count
     for(let j=0;j<n;j++){
       const a=(e.normal??e.angle)+(this.rand()-.5)*(burst?3.1:1.46)
       const speed=(.22+this.rand())*(burst?379:e.heavy?764:499)
@@ -182,15 +205,42 @@ export class Effects {
         color:j%4===1?white:j%4===2?AMBER:e.color,chip})
     }
   }
-  receive(cue:Cue){
-    const e:Event={...cue,age:.01,id:++this.serial}
+  // One primary accent per group. A swing marker (including a multi-hit
+  // finisher or a storm wave) is never proof of contact with an enemy.
+  batch(cues:Cue[],w:Stage,accent:boolean){
+    let key:Cue|undefined,best=0,targets:Set<number>|undefined,landings=0
+    for(const cue of cues){
+      if(cue.name==='land')landings++
+      if(cue.name!=='hit'||cue.targetId===undefined)continue
+      const direct=cue.form!==undefined||cue.source==='return'||cue.source==='dash'
+      if(!direct&&cue.source!=='finish'&&cue.source!=='ult')continue
+      const score=(direct?10000:0)+(cue.value??0)
+      if(score>best){best=score;key=cue}
+      targets??=new Set();targets.add(cue.targetId)
+    }
+    if(key&&targets)this.contact={age:0,leader:key.targetId!,targets,heavy:!!key.heavy,accent}
+    for(const cue of cues){
+      const crowd=cue.name==='land'?landings>2:!!targets&&targets.size>3
+      this.receive(cue,key,crowd,w)
+    }
+  }
+  receive(cue:Cue,key?:Cue,crowd=false,w?:Stage){
+    // Sound consumes these onset cues. Their visuals use current
+    // wind-up and projectile state, with no separate transient to draw.
+    if(cue.name==='danger'||cue.name==='shot'||cue.name==='collect')return
+    const focus=key===cue,source=key?.source
+    const e:Event={...cue,age:.01,born:this.age,id:++this.serial,crowd:crowd&&!focus}
+    if(focus)this.fullContact=e.id
+    if(w&&e.name==='hit'&&e.source==='main'&&!e.guarded){
+      e.height=w.actor.edge.height(w,e,heights[e.variant??0],e.lift??0)
+      if(focus)e.tangent=w.actor.edge.tangent(w)
+    }
     const n=e.name
-    if(n==='collect')return
     this.events.push(e)
     if(n==='hit'||n==='damage'||n==='heal'){
       const hurt=n==='damage',friend=n==='heal',heavy=!!e.heavy||hurt
       const text=(hurt?'−':friend?'+':'')+e.value
-      const aux=!!e.source&&!['main','return','dash','echo','iai','tide','finish'].includes(e.source)
+      const aux=!!e.source&&!['main','return','dash','echo','iai','tide','finish','ult'].includes(e.source)
       const prior=aux?this.numbers.find(f=>f.target===e.targetId&&f.source===e.source&&f.age<.30):undefined
       if(prior){
         prior.text=String(+prior.text+e.value!)
@@ -199,8 +249,8 @@ export class Effects {
       }else this.numbers.push({...cp(e),count:1,age:hurt?0:-.034,text,hurt,friend,heavy,aux,up:e.form===1,target:e.targetId,source:e.source,
         h:(heights[e.variant??-1]??77)+(e.lift??0)+(hurt?24:e.form===1?73:53),side:cos(e.normal??e.angle)>=0?1:-1})
       if(n!=='heal')this.shower(e,false)
-      const strength=hurt?8.2:friend?0:aux?.56:e.critical?7.65:e.heavy?6.1:e.form===1?4.2:3.34
-      if(strength>this.impulse){
+      const strength=hurt?8.2:friend?0:aux?.56:e.guarded?1.65:e.critical?7.65:e.heavy?6.1:e.form===1?4.2:3.34
+      if((hurt||focus||aux)&&strength>this.impulse){
         this.impulse=strength;this.kickTime=0
         const axis=e.normal??e.angle
         this.kick={x:cos(axis)*.96,y:e.form===1?-.9:e.form===0?.54:sin(axis)*.72}
@@ -215,21 +265,21 @@ export class Effects {
       this.kick={x:cos(e.angle)*.61,y:large?1:sin(e.angle)*.73}
       this.kickTime=0
       this.flash=Math.max(this.flash,large?.082:.019)
-    }else if(n==='finish'&&e.value){
+    }else if(n==='finish'&&e.value&&(source==='finish'||source==='iai')){
       this.impulse=Math.max(7.3,this.impulse);this.zoom=e.move==='plunge'?.04:.023
       this.flash=Math.max(this.flash,.042)
-    }else if(n==='cleave'&&e.value){
+    }else if(n==='cleave'&&e.value&&source==='iai'){
       this.impulse=Math.max(e.heavy?8.6:4.7,this.impulse);this.zoom=e.heavy?.039:.014
       this.flash=e.heavy?.052:.016
-    }else if(n==='vortex'&&e.value||n==='riposte'&&e.value){
+    }else if(n==='vortex'&&source==='tide'||n==='riposte'&&e.value&&source==='main'){
       this.impulse=Math.max(n==='riposte'?5.9:4.2,this.impulse);this.zoom=.019
       this.flash=.022
     }else if(n==='explode'){
       this.shower(e,true)
       if(e.variant===4)this.impulse=12
-    }else if(n==='storm'||n==='swing'&&e.heavy&&e.value){
+    }else if(n==='storm'&&source==='ult'||n==='swing'&&source==='main'&&e.heavy&&e.value){
       this.impulse=Math.max(this.impulse,n==='storm'?7.8:5.87)
-      this.flash=Math.max(this.flash,n==='storm'?.087:.024)
+      this.flash=Math.max(this.flash,n==='storm'?.039:.018)
       this.zoom=Math.max(this.zoom,n==='storm'?.035:.019)
     }else if(n==='evade'){
       this.flash=.087;this.zoom=.032
@@ -240,6 +290,9 @@ export class Effects {
   }
   step(dt:number,real:number,motion:boolean){
     this.age+=real;this.noticeTime-=dt
+    if(this.contact&&(this.contact.age+=real)>.215){
+      this.contact=undefined;this.fullContact=-1
+    }
     this.impulse*=Math.exp(-real*18.7)
     this.kickTime+=real
     const wave=cos(this.kickTime*116)*.89+.18*cos(this.kickTime*49)
@@ -250,7 +303,7 @@ export class Effects {
     // The actual bodies and blade stop together. Hot chips keep travelling
     // through that hold and the bright core collapses before recoil.
     const impact=dt+Math.max(0,real-dt)*.55
-    this.events=this.events.filter(e=>(e.age+=e.name==='hit'?impact:dt)<(e.name==='explode'?2.44:e.name==='ult'?1.2:.65))
+    this.events=this.events.filter(e=>(e.age+=e.name==='hit'?impact:dt)<(e.name==='explode'&&e.variant!==-1?2.44:e.name==='ult'?1.2:e.name==='hit'?.31:.65))
     this.numbers=this.numbers.filter(e=>(e.age+=dt)<(e.heavy?.72:.51))
     this.sparks=this.sparks.filter(e=>(e.t+=impact)<e.duration)
   }
@@ -258,6 +311,7 @@ export class Effects {
     const list:Glow[]=[]
     for(let i=this.events.length-1;i>=0;i--){
       const e=this.events[i]
+      if(e.name==='finish'&&e.move==='plunge'&&!e.value)continue
       if(e.age>.31||!['hit','dash','back','storm','arc','zap','shove','explode','riposte','beacon','drift','cleave','vortex','charged','finish','art','awaken','burst','rift','morph','win'].includes(e.name))continue
       const v=e.name==='win'?1.87:e.name==='finish'?1.22:e.name==='art'?.92:e.name==='storm'?1.2:e.name==='riposte'?.89:e.name==='drift'?.65:e.heavy?.94:e.name==='hit'&&e.form==null?.39:.70
       // Adjacent impacts share one pool on the wet pavement.
@@ -269,19 +323,15 @@ export class Effects {
     return list
   }
   ground(c:C,w:Stage,g:Combat){
+    const alpha=c.globalAlpha
     for(const e of this.events){
       if(e.name!=='explode'||e.variant===-1)continue
-      const q=w.project(e)
-      c.save();c.translate(q.x,q.y);c.scale(q.k,q.k*.53);c.globalAlpha=clamp(1-e.age/2.44)*.65
-      for(let i=0;i<10;i++){
-        const a=i*18.45+e.id
-        const r=(i*.21)*e.size
-        c.fillStyle=i%3?'#1e0c1b':'#58132e'
-        const sz=Math.ceil(2+11*(1-i/10))
-        c.fillRect(r*cos(a),r*sin(a),sz*1.58,sz)
-      }
-      c.restore()
+      const q=w.project(e),r=2.56*e.size*q.k
+      if(q.x< -r||q.x>w.width+r||q.y< -r||q.y>720+r)continue
+      c.globalAlpha=alpha*clamp(1-e.age/2.44)*.55
+      c.drawImage(debris??=debrisSheet(),(e.id%8)*128,0,128,128,q.x-r,q.y-r*.53,r*2,r*1.06)
     }
+    c.globalAlpha=alpha
     for(const u of g.urchins){
       const q=w.screen(u,39)
       const tail=w.screen(at(u,u.angle,-Math.min(u.age*u.speed,149)),26)
@@ -326,13 +376,14 @@ export class Effects {
       const u=1-e.wind/e.windMax
       if(e.intent>=7){
         warning(c,w,e,u)
+        if(e.intent===14)for(const {a,b} of sailLanes(e))this.dangerLine(c,w,a,b,sailWidth,u)
         if(e.intent===7||e.intent===13)this.dangerLine(c,w,e,e.target,e.intent===7?32:hawserRadius,u)
         continue
       }
       if(e.intent===1)this.dangerLine(c,w,e,e.target,e.radius+18,u,e.blocked)
       if(e.intent===3||e.intent===0)this.dangerZone(c,w,e,e.intent===3?156:51,u)
       if(e.intent===2||e.intent===4){
-        const pt=w.screen(e,e.kind===2?49:e.kind===9?28:126)
+        const pt=w.screen(e,e.kind===2?49:e.kind===9?28:e.kind===12?41:126)
         glow(c,pt.x,pt.y,28+u*52,PINK,u)
         c.fillStyle=white;star(c,pt.x,pt.y,7+u*17,g.time*6)
       }
@@ -400,25 +451,67 @@ export class Effects {
     if(n==='finish'){finisher(c,w,e,a);return}
     if(n==='evolve'||n==='awaken')return
     if(n==='draw'||n==='load'||n==='cleave'||n==='vortex'||(n==='explode'&&e.variant!==-1))return
-    if(a>.625)return
-    const h=n==='hit'?heights[e.variant??0]+(e.lift??0):n==='zap'?7:n==='storm'?45:n==='damage'?47:0
+    if(a>.625||n==='hit'&&a>=.16)return
+    const h=n==='hit'?e.height??(heights[e.variant??0]+(e.lift??0)):n==='zap'?7:n==='storm'?45:n==='damage'?47:0
     const p=w.screen(e,h)
     if(p.x< -300||p.y< -180||p.y>965||p.x>w.width+300)return
     const x=p.x,y=p.y,k=p.k,r=e.size
     c.save()
     const color=e.color
-    if(n==='hit'||n==='damage'){
-      const primary=e.form!==undefined||e.source==='dash'||e.source==='return'||e.source==='finish'&&this.fullContact===e.id||n==='damage'
-      const t=a/(e.heavy?.159:.104)
+    if(e.guarded){
+      // A deflection spreads over the plate instead of cutting through it.
+      const t=a/.184
+      if(t<1){
+        const d=Math.atan2(sin(e.angle)*.53,cos(e.angle))
+        c.translate(x,y);c.rotate(d)
+        c.globalAlpha=1-t
+        const span=(e.crowd?13:23)*k*(1+t*.64)
+        c.beginPath();c.moveTo(-7,-span);c.lineTo(4,-span*.74);c.lineTo(12,0);c.lineTo(4,span*.74);c.lineTo(-7,span)
+        c.strokeStyle='#301635';c.lineWidth=6;c.stroke()
+        c.strokeStyle=AMBER;c.lineWidth=3.3;c.stroke()
+        c.fillStyle=white;star(c,9,0,span*.68,0,.3)
+      }
+    }else if(n==='hit'||n==='damage'){
+      const primary=this.fullContact===e.id||e.form!==undefined||e.source==='dash'||e.source==='return'||n==='damage'
+      const t=a/(e.crowd?.072:e.heavy?.159:.104)
       if(t<1){
         const dirX=cos(e.normal??e.angle)<0?-1:1
-        const d=Math.atan2(sin(e.normal??e.angle)*.53,cos(e.normal??e.angle))+
+        let d=Math.atan2(sin(e.normal??e.angle)*.53,cos(e.normal??e.angle))+
           dirX*(e.form===1?-1.02:e.form===0?.51:e.form===2?-.07:(e.id%2===1?.395:-.36))
+        // Turn the cut mark towards the actual blade tangent. Keep the
+        // outward branch of its axis so the impulse still reads as recoil.
+        if(e.tangent!==undefined){
+          const turn=(e.tangent-d)*2
+          d+=clamp(Math.atan2(sin(turn),cos(turn))*.5,-.48,.48)
+        }
         const prominent=primary&&(n==='damage'||e.id===this.fullContact)
-        const len=(prominent?e.heavy?99:65:primary?e.heavy?43:31:e.heavy?27:19)*(1.19-.69*t)*k
-        glow(c,x,y,len*1.08,color,(1-t)*(prominent?.72:.42))
+        const len=(prominent?e.heavy?96:62:e.crowd?18:primary?e.heavy?43:31:e.heavy?27:19)*(1.19-.69*t)*k
+        if(!e.crowd)glow(c,x,y,len*1.08,color,(1-t)*(prominent?.63:.42))
         c.globalAlpha=(1-t)*(prominent?1:primary?.72:.49)
         if(prominent){
+          const age=this.age-e.born
+          if(n==='hit'&&this.contact?.accent&&age<(e.heavy?.098:.068)){
+            // Release the contact stamp in wall time while game time is held.
+            // A black notch, a short white core, then two outbound fragments.
+            const u=age/(e.heavy?.098:.068),push=pass(u),s=1-u
+            c.save()
+            c.translate(x,y);c.rotate(d)
+            c.globalAlpha=s*s
+            const reach=len*(.58+.37*push)
+            const spread=(e.heavy?25:17)*k
+            polygon(c,[{x:-reach,y:0},{x:-9,y:-spread*.4},{x:-23,y:-spread*1.37},
+              {x:7,y:-spread*.38},{x:reach,y:-spread*.11},{x:11,y:spread*.43},
+              {x:25,y:spread*1.48},{x:-7,y:spread*.51}],'#190c20')
+            spindle(c,{x:-reach*.75,y:0},{x:reach,y:0},spread*.61,white,.44)
+            c.globalAlpha=s
+            for(const side of [-1,1]){
+              const start={x:side*reach*.65*push,y:side*spread*(.45+push*.69)}
+              const end={x:side*reach*(.57+.62*push),y:side*spread*(.78+1.52*push)}
+              spindle(c,start,end,5.9*s+1,'#571026')
+              spindle(c,start,end,3.6*s,side>0?white:AMBER)
+            }
+            c.restore()
+          }
           if(e.heavy&&t<.81){
             const arc=pass(t/.81)
             c.globalAlpha=(1-arc)*.86
@@ -457,13 +550,13 @@ export class Effects {
         const m=w.screen(at(e,d,q*(38+((i*41)%77))),6+sin(PI*v)*(16+((i*7)%59)))
         petal(c,m,d+v*5,6+cos(i)*3,i%3?'#fff8e8':'#ff3353',sin(i+v*8))
       }
-    }else if(n==='riposte'&&a<.32){
-      const v=clamp(a/.32),q=pass(v)
+    }else if(n==='riposte'&&a<.19){
+      const v=clamp(a/.19),q=pass(v)
       const start=w.screen(at(e,e.angle+PI,r*.25),17)
       const end=w.screen(at(e,e.angle,r),31)
       const angle=dir(start,end)
       const len=Math.hypot(end.x-start.x,end.y-start.y)
-      c.globalAlpha=(1-v)**1.81
+      c.globalAlpha=(1-v)**1.81*(e.value?1:.66)
       const endPt=at(start,angle,len*(.73+.27*q))
       glow(c,endPt.x,endPt.y,45,e.color,.69)
       slashBeam(c,at(start,angle,len*q*.58),endPt,5.7*(1-v),e.build?ICE:AMBER)
@@ -471,14 +564,13 @@ export class Effects {
         const d=angle+s*PI*.5
         spindle(c,at(start,d,s*4),at(endPt,d,17*q),2.3*(1-v),white)
       }
-      c.fillStyle=white;star(c,endPt.x,endPt.y,24*(1-v),angle+.32)
     }else if(n==='land'||n==='wall'){
       const t=clamp(a/.34)
-      c.globalAlpha=(1-t)**1.27*.86
-      const radius=r*k*(.36+pass(t))
+      c.globalAlpha=(1-t)**1.27*(e.crowd?.53:.86)
+      const radius=r*k*(.36+pass(t))*(e.crowd?.68:1)
       glow(c,x,y,radius*1.48,n==='land'?'#ffc787':'#ff3516',.51,radius*.44)
       oval(c,x,y,radius,radius*.42,'#ffe8d8',2.77*(1-t),e.id,PI*1.74)
-      for(let i=0;i<10;i++){
+      for(let i=0;i<(e.crowd?4:10);i++){
         const q=i*2.39+e.id,v=radius*cos(q)
         const start={x:x+v*.38,y:y+radius*sin(q)*.25}
         spindle(c,start,{x:x+v,y:start.y-radius*(.55+.29*sin(q))},3.1*(1-t),i%3?AMBER:white)
@@ -663,6 +755,7 @@ export class Effects {
   private embers(c:C,w:Stage){
     for(const d of this.sparks){
       const a=d.t,u=a/d.duration,t=a/(1+2.92*a),pt=w.screen({x:d.x+d.xv*t,y:d.y+d.yv*t},Math.max(0,d.h+d.dh*a-590*a*a))
+      if(pt.x< -50||pt.x>w.width+50||pt.y< -50||pt.y>770)continue
       c.globalAlpha=clamp((1-u)*2.37)
       const z=d.size*pt.k*(1-u*.5)
       if(d.chip){
@@ -736,14 +829,9 @@ export class Effects {
     weather(c,w,g)
     this.wetTracks(c,w,g)
     items?.()
-    this.ground(c,w,g)
     const p=g.p
     // Telegraph paint belongs on the asphalt, under the live silhouette.
     const foot=w.project(p)
-    c.save();c.globalCompositeOperation='destination-out'
-    c.translate(foot.x,foot.y);c.scale(bodySize*foot.k,bodySize*foot.k)
-    c.drawImage(w.actor.mask,-atlas.axis,-atlas.base,atlas.cell,atlas.cell)
-    c.restore()
     if(g.ultLife>.27){
       const q=w.project(p),u=(.87-g.ultLife)/.60
       const dark=c.createRadialGradient(q.x,q.y-60,18,q.x,q.y-60,325)
@@ -753,6 +841,12 @@ export class Effects {
       const tip=w.current.tip!,dx=tip[0]*w.current.sign*bodySize*q.k,dy=tip[1]*bodySize*q.k
       c.fillStyle=white;star(c,q.x+dx,q.y+dy,51*u,0,.39)
     }
+    this.ground(c,w,g)
+    c.save();c.globalCompositeOperation='destination-out'
+    c.translate(foot.x,foot.y);c.scale(bodySize*foot.k,bodySize*foot.k)
+    w.actor.drawMask(c)
+    c.restore()
+    w.actor.drawEdge(c,w,p,g.time,p.action==='skate'&&this.events.some(e=>e.name==='riposte'&&e.buildReach!==undefined&&e.age<.24))
     const k=.625
     if(this.pixels.width!==Math.round(w.width*k)){
       this.pixels.width=Math.round(w.width*k);this.pixels.height=720*k
@@ -762,13 +856,6 @@ export class Effects {
     layer.clearRect(0,0,w.width+1,720)
     layer.imageSmoothingEnabled=false
     this.drift.draw(layer,w,g)
-    this.fullContact=-1
-    let priority=0
-    for(const e of this.events){
-      if(e.name!=='hit'||e.age>.209||e.form===undefined&&e.source!=='return'&&e.source!=='dash'&&e.source!=='finish')continue
-      const score=(e.critical?1.35:1)*(e.heavy?1.26:1)*(1.1-e.age*4)*(1+.08*(e.variant??0))
-      if(score>=priority){priority=score;this.fullContact=e.id}
-    }
     if(g.ultLife>.27)pinions(layer,w.screen(p,53),.87-g.ultLife,w.project(p).k)
     if(g instanceof Run&&g.state==='active')battleArts(layer,w,g.kits,p.action)
     const rift=g.boss?.intent===12&&g.boss.wind>0
@@ -796,21 +883,31 @@ export class Effects {
       layer.globalCompositeOperation='destination-out'
       layer.globalAlpha=g.ultLife>0||p.dash>0?.97:this.fullContact>=0?.94:.87
       layer.translate(o.x,o.y);layer.scale(bodySize*o.k,bodySize*o.k)
-      layer.drawImage(w.actor.mask,-atlas.axis,-atlas.base,atlas.cell,atlas.cell)
+      w.actor.drawMask(layer)
       layer.restore()
     }
     c.drawImage(this.pixels,0,0,w.width,720)
     for(const b of g.shots){
       const p=w.screen(b,19),q=w.screen(at(b,b.angle,-38),19)
-      glow(c,p.x,p.y,b.r*4.9,PINK,.91)
-      spindle(c,q,p,b.r*.78,PINK)
-      c.fillStyle='#c10b30';c.beginPath();c.arc(p.x,p.y,b.r*p.k,0,TAU);c.fill()
-      c.strokeStyle='#ffb592';c.lineWidth=2.11;c.stroke()
+      if(p.x< -56||p.x>w.width+56||p.y< -50||p.y>770)continue
+      const moth=b.kind===14,back=moth&&b.turnIn===undefined,hue=moth?back?'#ff74c6':'#ca78fc':PINK
+      glow(c,p.x,p.y,b.r*4.9,hue,.91)
+      spindle(c,q,p,b.r*.78,hue)
+      if(b.turnIn!==undefined&&b.turnIn<.33){
+        const r=b.r*(2.3+5*b.turnIn)*p.k
+        oval(c,p.x,p.y,r,r,'#f5c3ff',1.6)
+        // The chevron faces the return flight before the pellet turns.
+        const a=dir(p,q),tip=at(p,a,r+4)
+        const mark=[at(tip,a+2.36,9),tip,at(tip,a-2.36,9)]
+        stroke(c,mark,'#46204e',5);stroke(c,mark,white,2.5)
+      }
+      c.fillStyle=moth?back?'#bc1c67':'#733494':'#c10b30';c.beginPath();c.arc(p.x,p.y,b.r*p.k,0,TAU);c.fill()
+      c.strokeStyle=moth?'#ffd9fb':'#ffb592';c.lineWidth=2.11;c.stroke()
       c.fillStyle=white;star(c,p.x,p.y,b.r*.95,g.time*5)
     }
     if(g.outro<.17)this.digits(c,w,p,rift)
     if(motion&&g.ultLife>.48){
-      const wave=Math.floor((g.time+g.ultLife-.87)/45)
+      const wave=Math.floor((g.time+g.ultLife-.87)/waveTime)
       if(wave>this.visorWave){this.visorWave=wave;this.visorStart=g.time}
       if(g.time-this.visorStart<.39)visor(c,w.width,.87-g.ultLife,w.screen(p,190).y)
     }

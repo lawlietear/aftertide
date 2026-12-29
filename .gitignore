@@ -3,4 +3,7 @@ dist/
 temp/
 release/
 verification/aftertide/
+verification/camellia11/
+verification/tides12/
+rig/camellia/
 .DS_Store

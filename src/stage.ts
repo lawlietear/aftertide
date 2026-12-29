@@ -1,8 +1,8 @@
 import * as T from 'three'
 import {clamp,mix,sin,unitScale,foeModel,type P,type View,type Glow} from './shared.ts'
 import {pose,art,atlas,type Pose} from './assets.ts'
+import {waveTime,finale} from './run.ts'
 import {Performer,bodySize} from './performer.ts'
-import {Streamers} from './cloth.ts'
 import {viaduct,type Lamp} from './viaduct.ts'
 import {type Block,districts,localBlocks,type Island} from './blocks.ts'
 import * as shader from './shaders.ts'
@@ -45,12 +45,12 @@ function pass(source:string,uniforms:T.ShaderMaterialParameters['uniforms'],vert
   quad.frustumCulled=false
   return quad
 }
+export type Contact={leader:number;targets:Set<number>;age:number;heavy:boolean;accent:boolean}
 type Walker={p:P;f:Pose;altitude?:number;size:number;light:number;shade:number;vanish:number;alpha:number;hero:number}
 export class Stage {
   renderer:T.WebGLRenderer
   camera=new T.PerspectiveCamera(30,16/9,1,7000)
   scene=new T.Scene()
-  scarves=new Streamers()
   actor=new Performer()
   private flat=new T.OrthographicCamera(-1,1,1,-1,0,1)
   private buffer=new T.WebGLRenderTarget(1,1)
@@ -95,7 +95,7 @@ export class Stage {
   night=0
   redfront=0
   current=pose('idle',0,0)
-  history:{f:Pose;p:P;age:number;bank:boolean;slot:number}[]=[]
+  history:{f:Pose;p:P;born:number;bank:boolean;running:boolean;slot:number}[]=[]
   private trail=0
   constructor(canvas:HTMLCanvasElement){
     this.renderer=new T.WebGLRenderer({canvas,alpha:false,antialias:false,powerPreference:'high-performance'})
@@ -115,7 +115,7 @@ export class Stage {
     this.scene.add(mesh,convoy);this.lamps=lamps
     this.convoy=convoy;this.beacons=beacons
     this.units=batch({placement:4,frame:4,params:4,region:4},shader.unitVert,shader.unitFrag,{
-      ...common,units:{value:texture('actors',true)},playerMap:{value:this.actor.map},trails:{value:this.actor.trails},fabric:{value:this.scarves.texture}})
+      ...common,units:{value:texture('actors',true)},playerMap:{value:this.actor.map},trails:{value:this.actor.trails}})
     this.units.material.side=T.DoubleSide;this.units.material.forceSinglePass=true
     this.shadow=batch({rect:4,opacity:2},shader.shadowVert,shader.shadowFrag,{})
     this.shadow.material.side=T.DoubleSide;this.shadow.material.forceSinglePass=true
@@ -140,7 +140,7 @@ export class Stage {
     this.cx=p.x
     this.cy=p.y-194
     this.eyeX=this.cx;this.eyeY=this.cy
-    this.actor.reset();this.scarves.reset();this.history=[];this.trail=0
+    this.actor.reset();this.history=[];this.trail=0
   }
   project(p:P,height=0){
     const z=p.y-this.eyeY,k=focal/Math.max(228,this.d-z*co-height*si)
@@ -183,7 +183,7 @@ export class Stage {
       if(l)this.common.hues.value[i].fromArray(l.rgb)
     }
   }
-  private crowds(v:View,dt:number){
+  private crowds(v:View,dt:number,contact?:Contact,motion=true){
     const cards:Walker[]=[],a=this.units.geometry.attributes,b=this.shadow.geometry.attributes
     const shade=(p:P,w:number,h:number,o:number,slant=0)=>{
       b.rect.setXYZW(n,p.x,p.y,w,h)
@@ -196,12 +196,23 @@ export class Stage {
       const u=this.project(e)
       if(e.hp<=0||u.x< -220||u.y< -30||u.x>this.width+220||u.y>1040)continue
       const model=foeModel(e.kind,e.changed)
-      const f=e.react>0?pose(e.reaction+model,1-e.react/e.duration,e.angle)
-        :e.wind>0?pose('w'+model,1-e.wind/e.windMax,e.angle):pose('m'+model,e.moving,e.angle)
+      // A committed, uninterruptible wind-up must still show the attack organ.
+      // Start launches and knockdowns on their first loaded hinge pose.
+      const progress=e.react>0?1-e.react/e.duration:1
+      const reaction=progress+(e.reaction==='d'?.21:e.reaction==='u'?.115:0)*(1-progress)**2
+      const f=e.wind>0?pose('w'+model,1-e.wind/e.windMax,e.angle)
+        :e.react>0?pose(e.reaction+model,reaction,e.angle):pose('m'+model,e.moving,e.angle)
       const size=unitScale[model],op=clamp(e.spawn*5)*clamp((e.y-v.p.y+772)/154)*(1-sweep)
       shade(e,e.radius*3.43,e.radius*1.7,.72*op*(1-e.lift*.008))
       shade({x:e.x+10,y:e.y+22},e.radius*3.42,e.radius*2.8,.37*op,26)
-      const flash=e.kind===4?clamp(e.flash*11)**2*.31:clamp(e.flash*12)**1.7*.754
+      let flash=e.kind===4?clamp(e.flash*11)**2*.31:clamp(e.flash*12)**1.7*.754
+      if(contact?.targets.has(e.id)){
+        const focus=e.id===contact.leader
+        const strike=clamp(1-contact.age/(contact.heavy?.049:.029))
+        // Negative light encodes a short ink silhouette, never a global flash.
+        if(contact.accent&&focus&&strike)flash=-strike*(e.wind>0?.57:1)
+        else flash*=(focus?1:contact.targets.size>3?.29:.61)*clamp(1.18-contact.age*6.4)
+      }
       cards.push({p:e,f,size,altitude:e.lift,hero:0,light:flash,shade:e.wind>0?.13+.14*sin(v.time*27):e.slow>0?-.27:0,vanish:1-op,alpha:1})
     }
     for(const u of v.urchins){
@@ -223,23 +234,34 @@ export class Stage {
     shade({x:p.x+11,y:p.y+19},42,67,.36,19)
     finish(this.shadow,n)
     this.current=this.actor.sample(p,v.time,dt,this.current)
+    this.units.material.uniforms.playerMap.value=this.actor.map
     const foot=this.project(p),screen=this.common.viewSize.value
-    const sx=screen.x/this.width,sy=screen.y/720,span=bodySize*atlas.cell*foot.k
-    this.common.actorRect.value.set(foot.x*sx,(720-foot.y)*sy,span*sx*this.current.sign,span*sy)
-    this.scarves.update(this.current,p,v.time,dt,p.dash>0?1:p.action==='split'?Math.sin(p.phase*Math.PI):0)
+    const sx=screen.x/this.width,sy=screen.y/720,scale=bodySize*foot.k
+    const [x,y,side]=this.current.box,span=side*scale
+    const pivotX=foot.x+(x+side/2-atlas.axis)*scale
+    const pivotY=720-foot.y+(atlas.base-y-side*atlas.base/atlas.cell)*scale
+    this.common.actorRect.value.set(pivotX*sx,pivotY*sy,span*sx,span*sy)
+    // A running echo is a past pose left at its actual world location.
+    // Its clock follows the simulation, including pauses and hit-stop.
+    const running=motion&&p.action==='glide'&&(p.gait??0)>.54
     this.trail-=dt
-    if(this.trail<=0&&(p.action==='skate'||p.action==='iai'&&p.phase<.49||p.action==='pierce'&&p.phase<.64||p.action==='plunge'&&p.phase<.57||p.dash>0||p.action==='bank'||p.action==='coast'&&p.skid>.68)){
+    if(dt>0&&this.trail<=0&&(running||p.action==='skate'||p.action==='iai'&&p.phase<.49||p.action==='pierce'&&p.phase<.64||p.action==='plunge'&&p.phase<.57||p.dash>0||p.action==='bank'||p.action==='coast'&&p.skid>.68)){
       const bank=!p.dash
-      this.trail=bank?.057:.042
-      this.history.push({p:{x:p.x,y:p.y},f:this.current,age:0,bank,slot:this.actor.remember()})
+      this.trail=running?.05:bank?.057:.042
+      this.history.push({p:{x:p.x,y:p.y},born:v.time,bank,running,...this.actor.remember(running,this.current)})
     }
-    this.history=this.history.filter(g=>(g.age+=dt)<(g.bank?.103:.142))
+    this.history=this.history.filter(g=>v.time-g.born<(g.running?.186:g.bank?.103:.142))
     for(const g of this.history){
-      const f=g.age/(g.bank?.103:.142)
-      cards.push({p:g.p,f:g.f,size:bodySize,hero:g.slot,light:0,shade:g.bank?-1.84:-1,vanish:0,alpha:(g.bank?.155:.31)*(1-f)**1.61})
+      const age=v.time-g.born
+      const f=age/(g.running?.186:g.bank?.103:.142)
+      if(f<=0)continue
+      const trail=g.running?.225*T.MathUtils.smoothstep(age,.006,.037)*(1-T.MathUtils.smoothstep(age,.028,.186))
+        *(p.dash?1-clamp(p.phase/.26):1):(.13+(g.bank?0:.075))*(1-f)**1.61
+      if(trail<.006)continue
+      cards.push({p:g.p,f:g.f,size:bodySize,hero:g.slot,light:0,shade:g.running?-2.4:g.bank?-1.84:-1,vanish:0,alpha:trail})
     }
     cards.push({p,f:this.current,size:bodySize,hero:1,light:clamp(p.flash*12),shade:0,vanish:0,alpha:1})
-    cards.sort((a,b)=>a.p.y-b.p.y||a.hero-b.hero)
+    cards.sort((a,b)=>Number(b.hero>1)-Number(a.hero>1)||a.p.y-b.p.y||a.hero-b.hero)
     let j=0
     for(const mirror of [true,false])for(const card of cards){
       const {p:pos,f,size,hero,light,shade:tint,vanish,alpha}=card
@@ -253,7 +275,7 @@ export class Stage {
     }
     finish(this.units,j)
   }
-  draw(v:View,dt:number,lights:Glow[]=[],shake:P={x:0,y:0},zoom=0,blast=0,fade=0){
+  draw(v:View,dt:number,lights:Glow[]=[],shake:P={x:0,y:0},zoom=0,blast=0,fade=0,contact?:Contact,motion=true){
     const p=v.p,u=this.common
     const here=this.stream(p,v.time)
     if(this.sector!==here){
@@ -288,17 +310,24 @@ export class Stage {
     u.focus.value.set(spot.x/this.width,1-(spot.y-43)/720)
     const roam='tour' in v&&v.tour
     const pressure=v.pressure??0
-    const night=roam?(.5-.5*Math.cos(v.time*.073)):pressure===2?1:
-      pressure===1?T.MathUtils.smoothstep(v.time,-12,27):T.MathUtils.smoothstep(v.time,30,56)
+    const smooth=T.MathUtils.smoothstep
+    // The first tide darkens the highway. Two passing fronts leave a
+    // clear blue interval before the eclipse and the evacuation sunrise.
+    const phase=(v.time+pressure*10)/waveTime
+    const morning=roam?0:smooth(v.time,finale-17,finale)
+    const night=roam?.5-.5*Math.cos(v.time*.073):pressure===2?1:
+      pressure===1?smooth(v.time,-21,65):smooth(v.time,35,111)
     const fog=here.id===2?.95:here.id===6?.63:here.id===5?.36:0
-    if(dt>0||!v.time)this.night=mix(this.night,Math.max(night,fog),amt)
-    // The horizon, reflections, rain and working lights share the same tide.
     const escape=v.outro??0
-    if(escape)this.night=1-T.MathUtils.smoothstep(escape,.38,1.08)
+    if(dt>0||!v.time)this.night=mix(this.night,Math.max(night,fog)*(1-.61*morning),amt)
+    if(escape)this.night=(1-.61*morning)*(1-smooth(escape,.28,1.07))
     u.dusk.value=this.night
-    this.redfront=u.redfront.value=roam?0:T.MathUtils.smoothstep(v.time+pressure*13,82,107)*(1-T.MathUtils.smoothstep(escape,.12,.61))
+    const front=.43*smooth(phase,1.85,2.7)*(1-smooth(phase,3.05,3.94))
+      +.62*smooth(phase,4.61,5.55)*(1-smooth(phase,6,6.88))
+      +smooth(phase,7.63,8.94)
+    this.redfront=u.redfront.value=roam?0:front*(1-morning)*(1-smooth(escape,.12,.61))
     const strike=v.time%6.667
-    u.storm.value=this.night*(.64*Math.exp(-strike*15)+.27*Math.exp(-Math.abs(strike-.19)*25))
+    u.storm.value=motion?this.night*(.64*Math.exp(-strike*15)+.27*Math.exp(-Math.abs(strike-.19)*25))*(1-.8*morning):0
     u.shift.value.set(Math.sin(this.eyeX*.00027)*.193-.169,Math.sin(-this.eyeY*.00083)*.036+this.night*.119)
     const sunset=.5+(.289-.5-u.shift.value.x)/(.799*this.skySpan)
     const eclipse=.5+(.283-.47-(u.shift.value.x+.169)*.31*this.skySpan)/(1.093*this.skySpan)
@@ -308,7 +337,7 @@ export class Stage {
     u.fade.value=fade;u.blast.value=blast
     u.blink.value=p.boost>0?.58:p.inv>0?.43+.4*sin(v.time*35):0
     this.light(v,lights)
-    this.crowds(v,dt)
+    this.crowds(v,dt,contact,motion)
     const r=this.renderer
     r.setRenderTarget(this.buffer);r.render(this.scene,this.camera)
     const uniforms=this.blurInfo

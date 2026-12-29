@@ -1,6 +1,6 @@
 import {strict as assert} from 'node:assert'
 import {existsSync,writeFileSync} from 'node:fs'
-import {Run,bonds,modules} from '../src/run.ts'
+import {Run,bonds,modules,cacheTimes,bossAt,finale} from '../src/run.ts'
 import {Combat,noInput} from '../src/combat.ts'
 import {blockAt,block,separate,district} from '../src/blocks.ts'
 import {dashDuration} from '../src/footwork.ts'
@@ -155,19 +155,20 @@ assert.equal(across.kills,0)
 move(across,121,{fire:true})
 assert(across.kills>0&&across.state==='active'&&across.p.hp===across.p.max)
 const distant=new Run(119)
-distant.foes=[];distant.p.x=-14112;distant.p.y=9024;distant.time=61.2
+distant.foes=[];distant.p.x=-14112;distant.p.y=9024;distant.time=cacheTimes[1]+.2;distant.nextOath=1
 distant.shots.push({x:-14012,y:9024,speed:1,life:4,angle:0,kind:2,r:5})
 move(distant,15)
 assert(distant.shots.length>0&&distant.foes.length&&distant.caches.length===2)
 assert(distant.foes.every(e=>dist(e,distant.p)<930))
 assert(distant.caches.every(q=>dist(distant.p,q)<1720))
-distant.time=135.02
+distant.time=bossAt+.02;distant.nextOath=3
 move(distant,2)
 assert(distant.boss&&dist(distant.boss,distant.p)<640)
 const dropPatterns=new Set()
 for(const seed of [0,1,8,9,16,17,24,25]){
  const patrol=new Run(seed)
- for(const t of [16,61,106]){
+ patrol.nextOath=3
+ for(const t of cacheTimes.slice(0,3)){
    patrol.time=t;move(patrol,1)
  }
  assert.equal(patrol.caches.length,3)
@@ -410,6 +411,17 @@ for(const [k,factory] of machines.entries()){
 }
 pass('packed atlas bounds, no overlapping frames, independent reaction clips')
 const model=runner(),cloth=new Streamers()
+// The authored body poses and the atlas sampling density have different jobs.
+for(const [name,count] of Object.entries({idle:8,run:8,glide:10,dash:7,bank:8,cut:8,rise:8,split:12,iai:7,vent:16})){
+ const clip=model.library.clips[name],times=clip.keys
+ assert.equal(times.length,count,name+' principal poses')
+ assert.equal(times[0],0)
+ assert(clip.loop?times.at(-1)<1:times.at(-1)===1,name+' cycle boundary')
+ const ends=clip.loop?[...times,1]:times
+ const intervals=ends.slice(1).map((end,i)=>end-times[i])
+ assert(intervals.every(dt=>dt>0)&&Math.max(...intervals)>1.3*Math.min(...intervals),name+' pose timing')
+}
+pass('principal poses, nonuniform timing and single cycle boundaries')
 const stats={head:100,chest:100,hip:100,hair:100,ground:100,strapError:0,streamers:0,samples:0}
 const blade=[]
 model.sword.getObjectByName('tempered_steel').traverse(m=>{
@@ -464,7 +476,7 @@ for(const mode of ['idle','walk','active','hunt']){
   for(let i=0;i<12;i++)scores.push(simulate(110+i,mode))
 }
 assert(scores.every(r=>r.status==='clear'||r.status==='dead'))
-assert(scores.some(r=>r.status==='clear'&&r.boxes===3&&r.ults>0&&r.reverses>0))
+assert(scores.some(r=>r.status==='clear'&&r.sec===finale&&r.boxes===cacheTimes.length&&r.ults>0&&r.reverses>0))
 assert(scores.filter(r=>r.mode==='idle'||r.mode==='walk').every(r=>r.status==='dead'&&r.kills===0))
 pass('determinism and 48 simulated runs across four input strategies')
 const results={tests,manual,angles,heavy,navigation,sheetPoses:frames.length,stats,view,contact:{frozen,lift,lockedRange:Math.max(...locked)-Math.min(...locked)},moduleCount:modules.length,runs:scores}

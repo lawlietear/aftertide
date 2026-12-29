@@ -6,8 +6,26 @@ import {range} from './pose.ts'
 import {blockAt,block,districts} from './blocks.ts'
 import {cp,dir,dist,at,clamp,limit,TAU,ICE,AMBER,PI,PINK,rangeRandom,type P,type Foe,type Player} from './shared.ts'
 
-export const finale=135
-export const names=['日落封锁','深水来袭','黑潮围城','吞城者']
+// Each minute changes the formation, its leading species and the amount
+// of open ground. The last minute belongs to the evacuation, even if the
+// convoy's pursuer is destroyed early.
+const tides=[
+  {name:'日落封锁',rate:3.5,wing:1,pack:[0,0,0,1,2,3,6,8],hint:'击破渊母可强化主、副战技'},
+  {name:'烛火潜行',rate:4.1,wing:11,pack:[0,1,3,6,11,11,5,8],hint:'烛脊蜈抬头时，横移避开连爆'},
+  {name:'断帆潮',rate:4.8,wing:10,pack:[0,1,2,10,10,11,8,6],hint:'裂帆鳐双束之间有一条窄路'},
+  {name:'灯海回生',rate:5.4,wing:12,pack:[0,1,3,11,12,12,8,6],hint:'击破引灯水母，夺回生命'},
+  {name:'沉锚阵',rate:6.1,wing:13,pack:[1,3,13,13,5,8,8,12],hint:'蚀铠卫举盾时，绕背或满蓄拔刀'},
+  {name:'夜蛾归巢',rate:6.6,wing:14,pack:[1,2,14,14,11,10,8,6],hint:'紫弹会折返，留意回程'},
+  {name:'双岸夹击',rate:7.3,wing:6,pack:[1,5,6,11,13,10,12,8],hint:'两翼包抄，留住冲刺穿过包围'},
+  {name:'裂隙回响',rate:8.1,wing:14,pack:[2,1,14,6,10,13,5,8,12],hint:'逆潮和折返都能消弹'},
+  {name:'黑潮围城',rate:9.2,wing:13,pack:[1,3,6,10,11,12,13,14,8,8],hint:'截断青缆，抢下最后一只黑匣'},
+  {name:'末班车队',rate:4.3,wing:8,pack:[0,1,8,11,12,6],hint:'守至撤离，击破吞城者另得 6 潮晶'}
+]
+export const names=tides.map(t=>t.name)
+export const waveTime=60,finale=waveTime*tides.length,bossAt=finale-waveTime
+export const populationLimit=152
+const specialLimits=[0,18,5,10,1,4,9,2,6,5,3,6,2,5,3]
+const motherTimes=[24,75,173,268,354,427,515]
 export const pressures=['浅潮','暗流','极夜']
 export interface Loadout{pair:[ArtId,ArtId];pressure:Pressure;refuge:Refuge}
 export const timeText=(t:number)=>String(Math.floor(t/60)).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0')
@@ -23,7 +41,16 @@ export const builds=[
     stat:'滑斩宽度',base:slideRadius,partner:9,ranks:[24,36,48],refund:[.3,.4,.5]}
 ] as const
 const firstBuild=builds[0].id
-const isBuild=(id:number)=>id>=firstBuild
+const isBuild=(id:number)=>id>=firstBuild&&id<firstBuild+builds.length
+export const oathTimes=[120,300,480]
+export const oaths=[
+  {id:19,name:'弦月',tag:'刀击 · 贯穿',color:'#74eaff',tip:'以连斩、滑斩或拔刀命中，积满后向出刀方向放出贯穿剑气。'},
+  {id:20,name:'烬步',tag:'冲刺 · 封路',color:'#ff9765',tip:'冲刺和折返沿途留下火痕，连续灼烧经过的敌人。'},
+  {id:21,name:'镜守',tag:'战技 · 反击',color:'#ceadff',tip:'施放主、副战技获得镜盾。挡下一击时碎镜反击，震退近敌。'}
+] as const
+export const oathHits=[4,3,2],emberPower=[29,49,72],mirrorSeconds=[1.6,2.4,3.2]
+export type Wake={a:P;b:P;age:number;type:'moon'|'ember';rank:number;strikes:number}
+export const cacheTimes=[16,138,254,374,496]
 export const modules=[
   {name:'长刀研磨',tag:'主武器',tip:'近战范围 +12%，所有伤害 +10%。'},
   {name:'涡轮增压',tag:'主武器',tip:'出刀和蓄力速度 +18%，移动速度 +4%。'},
@@ -34,14 +61,16 @@ export const modules=[
   {name:'电弧线圈',tag:'传导',tip:'主武器与冲刺暴击时放出连锁电弧。每阶多跳两次。'},
   {name:'液氮脉冲',tag:'控场',tip:'出刀命中释放冰环，减速并伤害敌人。每阶缩短冷却。'},
   {name:'烈性燃料',tag:'爆破',tip:'击杀有 24% 几率引爆残骸。每阶额外增加 16% 几率。'},
-  {name:'回收磁极',tag:'拾取',tip:'拾取半径 +55%。累计每 20 枚零件回复 4 点生命。'},
+  {name:'回收磁极',tag:'拾取',tip:'拾取半径 +55%。每 20 枚零件可回血，间隔 12 秒。'},
   {name:'复合护板',tag:'生存',tip:'生命上限 +22，立刻回复 46 点。每阶抵消 1 点受伤。'},
-  {name:'高压电池',tag:'过载',tip:'储能速度 +32%。启动过载时每阶回复 9 点生命。'},
+  {name:'高压电池',tag:'过载',tip:'储能速度 +32%。生命不满 75% 时启动过载，每阶回复 7 点。'},
   {name:'空投协议',tag:'补给',tip:'立即回收全场零件，回复 50 点生命，冲刺与过载充满。'},
   {name:'夜隼僚机',tag:'黑匣',tip:'出刀命中后僚机追射 1.5 秒。过载期间射速翻倍。'},
   {name:'相位回响',tag:'黑匣',tip:'折返后瞬间收回附近零件，追加一轮全向斩并获得 14 点储能。'},
   {name:'破釜模式',tag:'黑匣',tip:'损失 20 点生命上限，所有伤害提高 40%。'},
-  ...builds
+  ...builds,...oaths,
+  {name:'救生舱',tag:'黑匣 · 救援',tip:'本局生命上限增加 16 点，并立即回复 52 点生命。'},
+  {name:'引潮信标',tag:'黑匣 · 战技',tip:'立即刷新两项战技并获得一枚刀印，额外获得 2 次改装重抽。'}
 ] as const
 const upgradeIds=modules.map((_,i)=>i).filter(i=>i<12||isBuild(i))
 export const bonds=[
@@ -51,10 +80,13 @@ export const bonds=[
   {a:3,b:11,name:'回流',desc:'每次折返恢复半次冲刺'},
   {a:16,b:builds[0].partner,name:'花露',desc:'回旋每消一弹回复 4 生命，每刀最多 8 点'},
   {a:17,b:builds[1].partner,name:'追光',desc:'满蓄命中后 1.2 秒内冲刺，原刀路再斩一次'},
-  {a:18,b:builds[2].partner,name:'逐星',desc:'滑斩命中吸引零件，新吸到 6 枚补一格冲刺'}
+  {a:18,b:builds[2].partner,name:'逐星',desc:'滑斩命中吸引零件，新吸到 6 枚补一格冲刺'},
+  {a:19,b:20,name:'燃弦',desc:'火痕首击命中蓄一格弦月'},
+  {a:19,b:21,name:'碎月',desc:'碎盾后下一刀命中放弦月'},
+  {a:20,b:21,name:'返照',desc:'折返落地获得 1.2 秒镜盾'}
 ]
 export const firstEvolution=modules.length
-export type State='active'|'mod'|'cargo'|'evolve'|'dead'|'clear'
+export type State='active'|'mod'|'cargo'|'evolve'|'oath'|'dead'|'clear'
 export interface Drop extends P{value:number;time:number;pull:boolean;v:P}
 export interface Rocket extends P{e:Foe;age:number;angle:number}
 export type Cache=P & {t:number;capture:number;guarded?:boolean;guard?:Foe;cut?:boolean}
@@ -70,6 +102,12 @@ export class Run extends Combat{
   sealsUsed=0
   private elite=0
   private firstRoll=true
+  private nextOath=0
+  private readonly shown=modules.map(()=>0)
+  readonly wakes:Wake[]=[]
+  moonHits=0
+  mirrorLeft=0
+  get oathCount(){return this.nextOath}
   readonly practicePoints=[0,0,0]
   private practiceIndex=-1
   get testBranch(){return this.practiceIndex}
@@ -129,7 +167,10 @@ export class Run extends Combat{
   private formation=0
   private swarm=0
   private bossAlert=false
-  private nextSurge=51
+  private nextSurge=65
+  private nextIntercept=0
+  bossSlain=false
+  private draftAt=0
   private surge=0
   enraged=false
   plates=3
@@ -140,6 +181,8 @@ export class Run extends Combat{
   location=block(0,0)
   visited=new Set([0])
   private nextPractice=0
+  private nextRecovery=0
+  private practiceSet=0
   constructor(seed=Date.now()>>>0,tour=false,loadout?:Loadout){
     super(seed)
     this.reward=rangeRandom(seed^0x1175)
@@ -169,6 +212,7 @@ export class Run extends Combat{
       if(kit.cast(this,a,sealed)){
         if(sealed){this.sealed=false;this.sealsUsed++}
         this.castsBySlot[slot]++
+        if(this.levels[21])this.mirrorLeft=mirrorSeconds[this.levels[21]-1]
         kit.cd*=this.artRate
         this.p.gesture={id:kit.id,at:this.time}
         if(!input.x&&!input.y&&this.p.action==='idle')this.p.angle=a
@@ -181,10 +225,18 @@ export class Run extends Combat{
   practice(){
     if(!this.tour||this.time<this.nextPractice||this.foes.length>=20)return
     this.nextPractice=this.time+1.65
-    for(let j=0;j<8;j++)this.chooseSpawn([3,0,1,5,3,6,8,2][j],this.p.angle+j*TAU/8,335+this.rand()*103)
-    this.emit('notice',this.p,AMBER,0,1,{word:'巡游训练  /  猎群接近'})
+    const set=this.practiceSet++%3
+    const pack=[[3,0,1,5,3,6,8,2],[10,11,0,13,1,14,12,8],[7,0,8,11,10,9,13,6]][set]
+    for(let j=0;j<pack.length;j++)this.chooseSpawn(pack[j],this.p.angle+j*TAU/8,335+this.rand()*103)
+    this.emit('notice',this.p,AMBER,0,1,{word:['猎群接近  /  再次呼叫可练新异体','新潮来客  /  横移避开回弹和连爆','混合潮群  /  优先打断精英'][set]})
   }
-  get goal(){return 1+this.level*8+Math.floor(.33*this.level*this.level)}
+  get goal(){
+    const n=this.level
+    // Keep the first school quick. Space the next few interruptions out
+    // while the weapon is learning its opening evolution.
+    const early=Math.min(n-1,3)*9*clamp((12-n)/5)
+    return 1+n*8+Math.floor(.33*n*n+1.42*Math.max(0,n-4)**2+early)
+  }
   get magnet(){return 177*(1+this.levels[9]*.55)}
   get progress(){return Math.min(1,this.time/finale)}
   get gear(){return this.levels.map((n,i)=>n?i:-1).filter(i=>i!==-1&&i!==12&&!isBuild(i))}
@@ -198,14 +250,37 @@ export class Run extends Combat{
   }
   get buildSpinReady(){return !!this.levels[firstBuild]&&this.combo>0&&this.comboHits===2&&this.time-this.comboHitAt<=1.05}
   paired(j:number){return !!(this.levels[bonds[j].a]&&this.levels[bonds[j].b])}
+  // Each target still gives feedback, but the heat earned in a mob
+  // is tapered so overdrive cannot sustain itself through its own waves.
+  heat(n:number){
+    if(!this.tour){
+      const ramp=clamp((this.time-12)/115)
+      const boosted=this.p.boost>0
+      n*=this.ultLife>0?0:(boosted?.27:1)*(1-ramp*(.53+.055*this.pressure))
+    }
+    super.heat(n)
+  }
   healthFactor(k:number){
     if(this.tour)return 1
-    return (k===4?1:1+Math.min(152,this.time)*(k===7?.002:.0059))*[1,1.18,1.38][this.pressure]
+    const t=Math.min(this.time,bossAt)
+    const growth=k===4?0:k===7?t*.0022:k===0?t*.0019:Math.min(1.62,.0042*t)+this.pressure*t*.00083
+    return (1+growth)*[1,1.18,1.38][this.pressure]
   }
   harm(n:number,k:number,p:P){
     for(const kit of this.kits)if(kit.onHarm(this,k,p,this.artRate)){
       this.p.gesture={id:5,at:this.time}
       this.emit('art',this.p,arts[1].color,dir(this.p,p),1,{variant:5})
+      return
+    }
+    if(this.mirrorLeft>0&&!this.p.dash&&this.p.inv<=0&&this.p.hp>0){
+      this.mirrorLeft=0
+      if(this.paired(8))this.moonHits=oathHits[this.levels[19]-1]-1
+      this.p.inv=.64
+      const rank=this.levels[21],radius=173+rank*31
+      this.area(this.p,radius,71+rank*39,'#d4a7ff','mirror',1.7)
+      this.emit('arc',this.p,'#e5bbff',0,radius)
+      this.emit('break',this.p,'#d4a7ff',dir(this.p,p),radius,{word:this.paired(8)?'碎月  /  下一刀释放弦月':'镜守  /  碎镜反击'})
+      this.stop(.046)
       return
     }
     super.harm(Math.max(1,Math.round(n*[1,1.23,1.48][this.pressure])-this.levels[10]),k,p)
@@ -283,12 +358,15 @@ export class Run extends Combat{
         this.emit('awaken',this.p,a.color,0,1,{variant:kit.id,word:a.name+'强化  /  '+a.upgrade.split(' · ')[0]})
       }else{this.heal(14);this.heat(27)}
     }
-    this.scrap.push({...cp(e),value:[1,2,2,5,0,3,3,12,3,7][e.kind],time:0,pull:false,v:at({x:0,y:0},this.reward()*TAU,98+this.reward()*122)})
+    if(e.kind===12&&this.p.hp<this.p.max*.6)this.heal(6)
+    this.scrap.push({...cp(e),value:[1,2,2,5,0,3,3,12,3,7,3,2,5,6,3][e.kind],time:0,pull:false,v:at({x:0,y:0},this.reward()*TAU,98+this.reward()*122)})
     if(this.levels[8]&&source!=='fuel'&&this.reward()<.08+this.levels[8]*.16)
       this.bombs.push({...cp(e),r:104,ttl:.15})
   }
   afterglow?:{start:P;end:P;until:number}
   protected onDash(recall:boolean){
+    const rank=this.levels[20]
+    if(rank)this.wakes.push({a:cp(this.dashFrom),b:cp(this.dashTo),age:-.12,type:'ember',rank,strikes:0})
     if(recall&&this.paired(3))this.p.charges=Math.min(2,this.p.charges+.5)
     if(!this.afterglow)return
     const {start,end,until}=this.afterglow
@@ -305,7 +383,7 @@ export class Run extends Combat{
     if(hits)this.stop(.046)
   }
   protected onVent(){
-    if(this.levels[11])this.heal(9*this.levels[11])
+    if(this.levels[11]&&this.p.hp<this.p.max*.75)this.heal(7*this.levels[11])
     this.scrap.forEach(s=>s.pull=true)
   }
   protected bladeBonus(action:'spin'|'draw'|'slide'){
@@ -324,6 +402,11 @@ export class Run extends Combat{
       this.emit('link',this.p,'#ff7292',this.p.angle,168,{variant:0,value:deflected})
     }
     if(hits){
+      const rank=this.levels[19]
+      if(rank&&++this.moonHits>=oathHits[rank-1]){
+        this.moonHits=0
+        this.wakes.push({a:cp(this.p),b:at(this.p,this.p.angle,474),age:0,type:'moon',rank,strikes:0})
+      }
       if(action==='iai'){
         this.train(1,this.power===1?3:1)
         if(this.power===1){
@@ -373,7 +456,10 @@ export class Run extends Combat{
     const pool=rare?[13,14,15].filter(i=>!this.levels[i]):upgradeIds.filter(i=>this.levels[i]<3)
     const old=this.offered
     this.offered=[]
-    if(rare)pool.push(12)
+    if(rare){
+      pool.push(12)
+      if(this.boxes>=2||pool.length<3)pool.push(22,23)
+    }
     while(this.offered.length<3&&pool.length){
       const fresh=pool.filter(i=>!old.includes(i))
       const list=fresh.length?fresh:pool
@@ -385,7 +471,15 @@ export class Run extends Combat{
         const guns=options.filter(i=>[0,1,4,5,7].includes(i))
         if(guns.length)index=guns[Math.floor(this.reward()*guns.length)]
       }
+      // Leave the weapon slot free. A learned school should see its
+      // missing component within two regular upgrade rounds.
+      if(!rare&&!old.length&&this.offered.length===1){
+        const needed=builds.filter(b=>this.levels[b.id]&&!this.levels[b.partner]&&
+          normal.includes(b.partner)&&this.shown[b.partner]<=this.level-2)
+        if(needed.length)index=needed.sort((a,b)=>this.shown[a.partner]-this.shown[b.partner])[0].partner
+      }
       this.offered.push(index)
+      if(!rare)this.shown[index]=this.level
       pool.splice(pool.indexOf(index),1)
       if(isBuild(index)&&pool.some(i=>!isBuild(i))){
         for(let i=pool.length-1;i>=0;i--)if(isBuild(pool[i]))pool.splice(i,1)
@@ -399,6 +493,8 @@ export class Run extends Combat{
     this.roll()
   }
   select(slot:number){
+    if(this.offered[slot]===undefined)return
+    if(this.time>10)this.draftAt=this.time+3.5
     if(this.state==='evolve'){
       const item=branches[this.offered[slot]-firstEvolution]
       if(!item)return
@@ -408,11 +504,24 @@ export class Run extends Combat{
       this.offered=[];this.state='active'
       return
     }
+    if(this.state==='oath'){
+      const id=this.offered[slot]
+      if(id===undefined)return
+      const oath=oaths[id-19]
+      this.levels[id]++
+      this.nextOath++
+      if(id===19)this.moonHits=Math.min(this.moonHits,oathHits[this.levels[19]-1]-1)
+      const links=this.levels[id]===1?bonds.filter((b,j)=>(b.a===id||b.b===id)&&this.paired(j)).map(b=>b.name):[]
+      this.emit('awaken',this.p,oath.color,0,1,{word:oath.name+' '+['Ⅰ','Ⅱ','Ⅲ'][this.levels[id]-1]+(links.length?'  /  联动 · '+links.join('、'):'  /  潮契生效')})
+      this.p.inv=Math.max(this.p.inv,.72)
+      this.offered=[];this.state='active'
+      return
+    }
     if(this.state!=='mod'&&this.state!=='cargo')return
     const i=this.offered[slot],p=this.p
     if(i===undefined)return
     const level=this.levels
-    if(i!==12)level[i]++
+    if(i!==12&&i<22)level[i]++
     if(i===0){this.reach+=.12;this.force+=.10*(level[15]?1.4:1)}
     if(i===1){this.tempo+=.18;this.stepSpeed+=.04}
     if(i===2){this.crit+=.12;this.critPower+=.25}
@@ -420,6 +529,8 @@ export class Run extends Combat{
     if(i===10){p.max+=22;this.heal(46)}
     if(i===11)this.heatRate+=.32
     if(i===12){p.charges=2;p.heat=100;this.scrap.forEach(s=>s.pull=true);this.heal(50)}
+    if(i===22){p.max+=16;this.heal(52)}
+    if(i===23){this.kits[0].cd=this.kits[1].cd=0;this.rerolls+=2;this.sealed=true}
     if(i===13)this.buddy=at(p,PI,74)
     if(i===15){p.max-=20;p.hp=Math.min(p.hp,p.max);this.force*=1.4}
     const pair=bonds.find((b,j)=>(b.a===i||b.b===i)&&this.paired(j)&&level[i]===1)
@@ -427,6 +538,11 @@ export class Run extends Combat{
     p.inv=Math.max(p.inv,.46)
     this.level=upgradeIds.reduce((sum,id)=>sum+level[id],1)
     this.offered=[];this.state='active'
+  }
+  // Reserve a place for the boss, including on a crowded street with
+  // several unopened caches. Delayed guards can still be engaged later.
+  private get spawnRoom(){
+    return this.foes.length<populationLimit-(this.bossAlert?0:1)
   }
   private moor(box:Cache){
     box.guarded=false
@@ -448,33 +564,12 @@ export class Run extends Combat{
       break
     }
   }
-  private pickUp(dt:number){
+  protected recoverCache(dt:number,canChoose:boolean){
     const p=this.p
-    for(const s of this.scrap){
-      s.time+=dt
-      if(s.time<.29){s.x+=s.v.x*dt;s.y+=s.v.y*dt;limit(s,4)}
-      if(s.time<.11)continue
-      let d=dist(s,p)
-      if(d<this.magnet||s.time>17)s.pull=true
-      if(!s.pull)continue
-      const a=clamp((542+d*2.61)*dt/Math.max(1,d))
-      s.x+=(p.x-s.x)*a;s.y+=(p.y-s.y)*a
-      d=dist(s,p)
-      if(d<31){
-        this.xp+=s.value;this.salvage++
-        if(this.levels[9]&&this.salvage%20===0)this.heal(4*this.levels[9])
-        this.emit('collect',p,ICE)
-        s.value=0
-      }
-    }
-    this.scrap=this.scrap.filter(s=>s.value>0)
-    // Let committed actions land. A fully captured crate stays ready even
-    // if the dash or lunge carries the player out of its circle.
-    const canChoose=!this.swingLeft&&!p.dash&&!this.charge&&this.ultLife<=0
     for(const box of this.caches){
       box.t+=dt
       if(box.t<1)continue
-      if(box.guarded&&dist(box,p)<562)this.moor(box)
+      if(box.guarded&&this.spawnRoom&&dist(box,p)<562)this.moor(box)
       const guard=box.guard
       if(guard?.mooring&&guard.hp>0&&guard.spawn>=.19&&p.dash>0&&
         onSegment(p,guard,box)<hawserRadius&&dist(p,guard)>38&&dist(p,box)>38){
@@ -490,11 +585,48 @@ export class Run extends Combat{
         }
         this.cableLoot=!!box.cut
         this.boxes++
-        this.heal(22);this.scrap.forEach(s=>s.pull=true)
         this.caches=this.caches.filter(b=>b!==box)
         this.emit('loot',p,AMBER)
-        this.state='cargo';this.roll(true);return
+        return true
       }
+    }
+    return false
+  }
+  private pickUp(dt:number){
+    const p=this.p
+    const prior=this.salvage
+    for(const s of this.scrap){
+      s.time+=dt
+      if(s.time<.29){s.x+=s.v.x*dt;s.y+=s.v.y*dt;limit(s,4)}
+      if(s.time<.11)continue
+      let d=dist(s,p)
+      if(d<this.magnet||s.time>17)s.pull=true
+      if(!s.pull)continue
+      const a=clamp((542+d*2.61)*dt/Math.max(1,d))
+      s.x+=(p.x-s.x)*a;s.y+=(p.y-s.y)*a
+      d=dist(s,p)
+      if(d<31){
+        this.xp+=s.value;this.salvage++
+        if(this.levels[9]&&this.salvage%20===0&&this.time>=this.nextRecovery&&p.hp<p.max){
+          this.heal(4*this.levels[9])
+          this.nextRecovery=this.time+12
+        }
+        this.emit('collect',p,ICE)
+        s.value=0
+      }
+    }
+    if(prior!==this.salvage)this.scrap=this.scrap.filter(s=>s.value>0)
+    // Let committed actions land. A fully captured crate stays ready even
+    // if the dash or lunge carries the player out of its circle.
+    const canChoose=this.time>=this.draftAt&&!this.swingLeft&&!p.dash&&!this.charge&&this.ultLife<=0
+    if(this.recoverCache(dt,canChoose)){
+      this.heal(22);this.scrap.forEach(s=>s.pull=true)
+      this.state='cargo';this.roll(true);return
+    }
+    if(canChoose&&this.time>=oathTimes[this.nextOath]){
+      this.offered=oaths.map(o=>o.id)
+      this.state='oath';this.emit('evolve',p,ICE)
+      return
     }
     const unlock=this.practicePoints.findIndex((amount,j)=>!this.evolution[j]&&amount>=practiceGoals[j])
     if(unlock>=0&&canChoose){
@@ -507,11 +639,33 @@ export class Run extends Combat{
       this.state='mod';this.roll()
     }
   }
+  private oathTick(dt:number){
+    if(this.mirrorLeft>0)this.mirrorLeft=Math.max(0,this.mirrorLeft-dt)
+    for(let i=this.wakes.length-1;i>=0;i--){
+      const w=this.wakes[i],moon=w.type==='moon'
+      w.age+=dt
+      if(w.age>(moon?.38:1.04)){this.wakes.splice(i,1);continue}
+      if(w.age<0||w.strikes>=(moon?1:3)||w.age<(moon?.083:w.strikes*.32))continue
+      w.strikes++
+      const angle=dir(w.a,w.b)
+      let fed=false
+      for(const e of this.foes){
+        if(e.hp<=0||e.spawn<.19||onSegment(e,w.a,w.b)>e.radius+(moon?63:51))continue
+        this.strike(e,moon?87+w.rank*24:emberPower[w.rank-1],angle,moon?ICE:AMBER,.5,moon?'moon':'ember')
+        if(!fed&&!moon&&w.strikes===1&&this.paired(7)){
+          this.moonHits=Math.min(this.moonHits+1,oathHits[this.levels[19]-1]-1)
+          fed=true
+        }
+      }
+    }
+  }
   private gearTick(dt:number){
+    this.oathTick(dt)
     const [,,,jet,blade,rockets,,cold]=this.levels,p=this.p
     this.missileCD-=dt;this.shockCD-=dt;this.cryoCD-=dt;this.petCD-=dt
     if(p.dash===0&&this.returning){
       this.returning=false
+      if(this.paired(9))this.mirrorLeft=Math.max(this.mirrorLeft,1.2)
       if(jet){
         this.area(p,152,54+jet*29,AMBER,'jet',1.72)
         this.emit('arc',p,AMBER,0,152)
@@ -596,37 +750,91 @@ export class Run extends Combat{
   // positions. Each eruption locks immediately and can be walked out of.
   private pursuingSurge(){
     const b=this.boss
+    // Once a swarm fills the street, fresh flanking packs cannot enter.
+    // A living broodmother can then cut off a straight run. Predict once,
+    // keep the same warning footprint until impact, and allow a sidestep.
+    if(!b&&!this.surge&&this.time>=this.nextIntercept&&this.time<bossAt-2&&this.foes.length>=populationLimit-12){
+      this.nextIntercept=this.time+.5
+      const p=this.p,v=p.velocity,speed=Math.hypot(v.x,v.y)
+      if(!p.dash&&speed>246&&this.foes.some(e=>e.kind===7&&e.hp>0&&e.spawn>=.5&&e.stun<=0)){
+        const spot=at(p,Math.atan2(v.y,v.x),Math.min(361,speed*.82))
+        this.mark(spot,72,.82,10,undefined,7)
+        this.emit('notice',p,PINK,0,1,{word:'渊母截潮  /  转向避开前方红圈'})
+        this.nextIntercept=this.time+9.5
+        this.nextSurge=Math.max(this.nextSurge,this.time+2)
+        return
+      }
+    }
     if(!this.pressure||this.time<this.nextSurge)return
-    if(this.pressure===1&&!this.enraged)return
-    if(!b&&this.time>=finale-2)return
+    if(this.pressure===1&&!this.enraged&&(this.time<300||b))return
+    if(!b&&this.time>=bossAt-2)return
     if(!this.surge){
       this.surge=b?this.enraged?4:3:2
       this.emit('notice',this.p,PINK,0,1,{word:'追潮  /  持续移动避开落点'})
     }
     this.mark(cp(this.p),this.surge%2?86:72,.89,6)
     this.surge--
-    this.nextSurge=this.time+(this.surge>0?.43:!b?7.4:this.pressure===2?5.4:7.6)
+    this.nextSurge=this.time+(this.surge>0?.43:!b?this.pressure===1?12.4:7.4:this.pressure===2?5.4:7.6)
+  }
+  private formationWave(phase:number){
+    const wave=tides[phase],j=this.swarm++
+    const edge=Math.abs(this.p.velocity.x)>180?Math.sign(this.p.velocity.x):j%2?1:-1
+    const n=this.boss?10:10+phase*3+(j%3===2?8:0)
+    const pattern=(phase+j)%4
+    const bearing=j*2.39
+    for(let i=0;i<n&&this.foes.length<populationLimit-3;i++){
+      const col=i%9,row=Math.floor(i/9)
+      let pos:P
+      if(pattern===0){
+        // A broad front. A bat-able sac opens a lane through the middle.
+        pos={x:this.p.x+edge*(482+row*64+col%2*31),y:this.p.y+(col-4)*79}
+      }else if(pattern===1){
+        // Split the host in two, leaving the north/south axis open.
+        const side=i%2?1:-1
+        pos={x:this.p.x+side*(518+Math.floor(i/16)*68),y:this.p.y+(Math.floor(i/2)%8-3.5)*81}
+      }else if(pattern===2){
+        // An arc with a genuine exit, rotated on every visit.
+        pos=at(this.p,bearing+4.84*i/n,495+42*(i%2))
+      }else{
+        // Two column heads followed by a staggered train.
+        pos={x:this.p.x+(col-4)*86,y:this.p.y+edge*(393+row*69+Math.abs(col-4)*31)}
+      }
+      const kind=i===4?8:i===1&&phase>0?wave.wing:i%7===0?1:0
+      const q=limit(pos,28),mob=this.spawn(q.x,q.y,this.limited(kind))
+      if(mob.kind===0||mob.kind===1)mob.speed*=1.35
+    }
+    if(!j)this.emit('notice',this.p,'#9ff3d2',0,1,{word:'斩飞橙色爆潮囊  /  撞入敌群引爆'})
+  }
+  private limited(kind:number){
+    if(!kind)return 0
+    let count=0
+    for(const e of this.foes)if(e.kind===kind&&++count>=specialLimits[kind])return 0
+    return kind
   }
   private direct(dt:number){
-    const t=this.time,phase=Math.min(3,Math.floor(t/45))
+    const t=this.time,phase=Math.min(tides.length-1,Math.floor((t+1e-7)/waveTime))
+    const wave=tides[phase],elapsed=t-phase*waveTime
     if(phase>this.wave){
       this.wave=phase;this.scrap.forEach(s=>s.pull=true)
-      if(phase<3)this.emit('notice',this.p,ICE,0,1,{word:'第 '+(phase+1)+' 波  /  '+names[phase]})
+      this.queue=0
+      this.heat(12)
+      if(t<bossAt-.01)this.emit('notice',this.p,ICE,0,1,{word:wave.name+'  /  '+wave.hint})
     }
-    if(this.elite<2&&t>24+this.elite*51){
+    if(t>motherTimes[this.elite]&&this.spawnRoom&&this.limited(7)){
       this.chooseSpawn(7,this.elite?PI*.92:PI*.1,470)
       this.elite++
-      this.emit('notice',this.p,'#ea93d7',0,1,{word:'渊母浮现  /  击破强化战技'})
+      this.emit('notice',this.p,'#ea93d7',0,1,{word:this.kits.some(k=>!k.rank)?'渊母浮现  /  击破强化战技':'渊母浮现  /  击破补充生命与储能'})
     }
-    if(t>=finale&&!this.bossAlert){
+    if(t>=bossAt-1e-7&&!this.bossAlert){
       this.bossAlert=true;this.surge=0;this.nextSurge=t+3.8
       this.heat(40)
+      this.queue=0
       this.chooseSpawn(4,this.p.x>0?PI:0,424)
       this.emit('boss',this.p,PINK,0,1,{word:'吞城者  /  折返穿身破甲'})
       this.heal(32)
     }
-    if(this.nextCache<3&&t>16+this.nextCache*45){
-      // A run follows three different compass bearings. The route is
+    if(t>cacheTimes[this.nextCache]){
+      // A run visits successive compass bearings. The route is
       // independent of combat rolls and of the order in which cards appear.
       const dirs=[[1,0],[0,-1],[-1,0],[0,1]]
       const turn=(this.seed&1)?1:3
@@ -637,78 +845,50 @@ export class Run extends Combat{
       this.emit('notice',drop,AMBER,0,1,{word:'空投 · '+districts[blockAt(drop).id].name+'  /  进入黄圈回收'})
       this.nextCache++
     }
-    if(this.formation<3&&t>32+45*this.formation){
-      this.formation++;this.lead=this.p.velocity.x>35?1:this.p.velocity.x< -35?-1:this.formation%2?1:-1
-      this.queue=11+4*phase
+    if(t<bossAt&&this.formation<=phase&&elapsed>32){
+      this.formation=phase+1
+      this.lead=this.p.velocity.x>35?1:this.p.velocity.x< -35?-1:this.formation%2?1:-1
+      this.queue=14+phase*3
       this.emit('notice',this.p,PINK,0,1,{word:this.lead>0?'右侧  /  猎群奔袭':'左侧  /  猎群奔袭'})
     }
-    // Rushes alternate flanks and leave a short opening to fetch a crate.
-    if(phase<3&&this.swarm<9&&t>9+this.swarm*14.7){
-      const side=Math.abs(this.p.velocity.x)>146?Math.sign(this.p.velocity.x):this.swarm%2?1:-1
-      const depth=1+phase,rows=7+phase
-      for(let i=0;i<rows*depth&&this.foes.length<90;i++){
-        const col=Math.floor(i/rows),j=i%rows
-        const x=this.p.x+side*(473+col*66+(j%2)*43)
-        const y=this.p.y+(j-(rows-1)/2)*83+(this.rand()-.5)*52
-        const point=limit({x,y},27)
-        const sac=col===0&&j===Math.floor(rows/2)
-        const mob=this.spawn(point.x,point.y,sac?8:0)
-        if(sac&&this.swarm===0)this.emit('notice',mob,'#9ff3d2',0,1,{word:'斩飞橙色爆潮囊  /  撞入敌群引爆'})
-        mob.speed*=1.32
-      }
-      this.swarm++
+    const cycle=phase*3+(elapsed>47?3:elapsed>27?2:elapsed>9?1:0)
+    if(this.swarm<cycle){
+      this.swarm=cycle-1
+      this.formationWave(phase)
     }
+    // A short lull at the minute boundary lets the player read a new
+    // threat. Never store up a burst of overdue spawns at the crowd cap.
     this.nextSpawn-=dt
-    if(this.nextSpawn<=0&&this.foes.length<100){
-      const d=this.rand()
-      if(this.queue>0){
-        this.queue--
-        const point=limit({x:this.p.x+this.lead*(625+this.rand()*110),y:this.p.y+(this.queue%7-3)*119},29)
-        this.spawn(point.x,point.y,this.queue%3===0?1:0)
-        this.nextSpawn=.112;return
-      }
-      const rate=(phase===3?2.12:2.44+t*.033)*(1+.085*this.pressure)
-      this.nextSpawn+=(.78+.44*this.rand())/rate
-      const kind=d<.53?(d<.038&&t>17?8:0):d<.70?1:d<.78&&t>11?5:d<.86&&t>16?6:d<.944&&t>13?2:t>23?3:0
-      const v=this.p.velocity
-      const chase=Math.hypot(v.x,v.y)>246&&this.rand()<.55
-      this.chooseSpawn(kind,chase?Math.atan2(v.y,v.x)+(this.rand()-.5)*1.44:this.rand()*TAU,456+this.rand()*196)
+    if(this.nextSpawn>0)return
+    if(this.foes.length>=populationLimit-4){this.nextSpawn=.15;return}
+    if(this.queue>0){
+      this.queue--
+      const point=limit({x:this.p.x+this.lead*(608+this.rand()*125),y:this.p.y+(this.queue%7-3)*104},29)
+      this.spawn(point.x,point.y,this.limited(this.queue%3===0?1:0))
+      this.nextSpawn=.092
+      return
     }
+    const rate=(this.bossSlain?8.6:wave.rate)*(1+.085*this.pressure)*(elapsed>55||elapsed<4?.62:1)
+    this.nextSpawn+=(.78+.44*this.rand())/rate
+    const pack=wave.pack,d=this.rand()
+    const kind=t<11?d<.78?0:1:d<.52?0:pack[Math.floor(this.rand()*pack.length)]
+    const v=this.p.velocity,chase=Math.hypot(v.x,v.y)>246&&this.rand()<.61
+    this.chooseSpawn(this.limited(kind),chase?Math.atan2(v.y,v.x)+(this.rand()-.5)*1.44:this.rand()*TAU,433+this.rand()*192)
   }
-  protected extra(dt:number){
-    if(this.afterglow&&this.time>this.afterglow.until)this.afterglow=undefined
-    const area=blockAt(this.p)
-    if(area!==this.location){
-      this.location=area
-      if(!this.visited.has(area.id)){
-        this.visited.add(area.id)
-        if(!this.tour){this.heat(14);this.heal(8)}
-        this.emit('beacon',this.p,districts[area.id].hue,0,158,{word:districts[area.id].name+(this.tour?'  /  '+this.visited.size+' · 9':'  /  生命与储能补给')})
-      }
+  protected keepFoe(e:Foe){
+    if(e.hp<=0)return false
+    if(e.mooring||e.kind===4)return true
+    // Despawn only distant off-screen pursuers. No score or scrap.
+    const dx=this.p.x-e.x,dy=this.p.y-e.y
+    if(dx*dx+dy*dy<1370*1370)return true
+    if(e.kind===7){
+      Object.assign(e,limit(at(this.p,dir(e,this.p),635),50))
+      e.spawn=0;e.wind=0;e.lock=1.1
+      return true
     }
-    // Despawn only distant off-screen pursuers. No score or scrap is awarded.
-    this.foes=this.foes.filter(e=>{
-      if(e.mooring||e.kind===4||dist(this.p,e)<1370)return true
-      if(e.kind===7){
-        Object.assign(e,limit(at(this.p,dir(e,this.p),635),50))
-        e.spawn=0;e.wind=0;e.lock=1.1
-        return true
-      }
-      this.nextBlade.delete(e.id);return false
-    })
-    if(this.tour){
-      this.p.charges=Math.min(2,this.p.charges+dt*.94)
-      if(!this.ultLife)this.p.heat=Math.min(100,this.p.heat+dt*30)
-      if(!this.p.dash)this.returning=false
-      return
-    }
-    if(this.p.hp<=0){this.state='dead';this.emit('lost',this.p,PINK);return}
-    if(this.boss&&this.boss.hp<=0){
-      this.state='clear'
-      const body=this.wrecks.find(d=>d.kind===4||d.kind===9)
-      this.emit('win',this.boss,ICE,body?.direction??this.p.angle,182,{heavy:true})
-      return
-    }
+    this.nextBlade.delete(e.id);return false
+  }
+  protected bossPhase(dt:number){
     if(this.boss&&!this.enraged&&this.boss.hp<=this.boss.max*.5){
       this.exposed=0;this.plates=3;this.enraged=true
       const b=this.boss
@@ -723,6 +903,40 @@ export class Run extends Combat{
       this.exposed=Math.max(0,this.exposed-dt)
       if(!this.exposed)this.plates=3
     }
+  }
+  protected extra(dt:number){
+    if(this.afterglow&&this.time>this.afterglow.until)this.afterglow=undefined
+    const area=blockAt(this.p)
+    if(area!==this.location){
+      this.location=area
+      if(!this.visited.has(area.id)){
+        this.visited.add(area.id)
+        if(!this.tour){this.heat(14);this.heal(8)}
+        this.emit('beacon',this.p,districts[area.id].hue,0,158,{word:districts[area.id].name+(this.tour?'  /  '+this.visited.size+' · 9':'  /  生命与储能补给')})
+      }
+    }
+    if(this.tour){
+      this.p.charges=Math.min(2,this.p.charges+dt*.94)
+      if(!this.ultLife)this.p.heat=Math.min(100,this.p.heat+dt*30)
+      if(!this.p.dash)this.returning=false
+      return
+    }
+    if(this.p.hp<=0){this.state='dead';this.emit('lost',this.p,PINK);return}
+    if(this.boss&&this.boss.hp<=0){
+      this.bossSlain=true
+      this.emit('break',this.boss,AMBER,this.p.angle,182,{word:'吞城者沉没  /  额外潮晶 +6',heavy:true})
+      this.boss=null;this.exposed=0
+      this.shots=this.shots.filter(b=>b.kind!==4)
+      this.marks=this.marks.filter(z=>z.owner!==4)
+      this.heal(35);this.heat(60)
+    }
+    if(this.time>=finale-1e-7){
+      this.time=finale
+      this.state='clear'
+      this.emit('win',this.p,ICE,this.p.angle,182,{heavy:true})
+      return
+    }
+    this.bossPhase(dt)
     this.gearTick(dt)
     this.pursuingSurge()
     this.direct(dt)

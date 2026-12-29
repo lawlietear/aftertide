@@ -1,7 +1,7 @@
 import {atlas} from './pose.ts'
 import {at,cos,sin,PI,TAU,dir,clamp,mix,AMBER,bodySize,type Action,type P,type Foe} from './shared.ts'
 import type {ArtCue,ArtKit} from './arts.ts'
-import {type Cue,rupture,burstRadius} from './combat.ts'
+import {type Cue,rupture,burstRadius,shieldCone,shieldReach,lanternReach} from './combat.ts'
 import type {Stage} from './stage.ts'
 import {star,glow} from './weather.ts'
 import {petal} from './blade.ts'
@@ -77,6 +77,36 @@ export function warning(c:C,w:Stage,e:Foe,t:number){
        polygon(c,[at(v,u+2.53,12),v,at(v,u-2.53,12)],'#ffd69d',2)
      }
    }
+ }else if(e.intent===15){
+   const end=w.project(e.target)
+   for(let j=1;j<=4;j++){
+     const x=w.project({x:mix(e.x,e.target.x,j/4),y:mix(e.y,e.target.y,j/4)})
+     const a=dir(center,end),r=(9+t*6)*x.k
+     polygon(c,[at(x,a+2.5,r),x,at(x,a-2.5,r)],'#320e22',6)
+     polygon(c,[at(x,a+2.5,r),x,at(x,a-2.5,r)],j/4<t?'#ffc152':color,3)
+   }
+ }else if(e.intent===16){
+   const pulse='#c8fc7f'
+   c.setLineDash([7,12]);c.lineDashOffset=-t*70
+   ring(c,w,e,lanternReach,0,pulse,2.1)
+   c.setLineDash([])
+   ring(c,w,e,lanternReach*t,0,'#9ef592b0',2.6)
+   for(let j=0;j<5;j++){
+     const p=w.screen(at(e,j*TAU/5+.3,lanternReach*(1-.37*t)),t*37)
+     c.fillStyle=pulse;c.fillRect(p.x-2,p.y-8,4,16);c.fillRect(p.x-8,p.y-2,16,4)
+   }
+ }else if(e.intent===17){
+   const arc=[center]
+   for(let j=0;j<=24;j++)arc.push(w.project(at(e,e.angle+shieldCone*(j/12-1),shieldReach)))
+   arc.push(center)
+   polygon(c,arc,'#ec481744');polygon(c,arc,'#481227',6);polygon(c,arc,color,2.4)
+   ring(c,w,e,shieldReach*t,0,'#ffdd88',2.8,e.angle-shieldCone,shieldCone*2)
+ }else if(e.intent===18){
+   for(let i=-2;i<=2;i++){
+     const a=e.angle+i*.32
+     const near=w.screen(at(e,a,41),29),tip=w.screen(at(e,a,85+t*70),21)
+     spike(c,near,tip,5,'#792069');spike(c,near,tip,2.6,'#f7b1ff')
+   }
  }else if(e.intent===11){
    const pts=Array.from({length:45},(_,i)=>w.project(at(e,i*TAU/44,burstRadius)))
    polygon(c,pts,'#ed51142f');polygon(c,pts,'#2e1624',6);polygon(c,pts,'#ff4e35',2.7)
@@ -117,8 +147,8 @@ export function warning(c:C,w:Stage,e:Foe,t:number){
      polygon(c,[w.project(at(e,a-.065,147+t*19)),p,w.project(at(e,a+.065,147+t*19))],color,2.4)
    }
  }
- const p=w.screen(e,e.changed?116:e.kind===7?83:e.kind===5?58:29)
- glow(c,p.x,p.y,64*k,'#ff3269',t*.87)
+ const p=w.screen(e,e.changed?116:e.kind===7?83:e.kind===5?58:e.kind>=10?[46,29,41,64,49][e.kind-10]:29)
+ glow(c,p.x,p.y,64*k,e.intent===16?'#a9fc85':e.intent===18?'#bf5dff':'#ff3269',t*.87)
  c.fillStyle=white;star(c,p.x,p.y,(8+t*23)*k,t*1.1,.43)
  c.restore()
 }
@@ -167,7 +197,25 @@ export function outbreak(c:C,w:Stage,e:Cue,t:number){
  if(f>=1)return
  const k=1-f,p=w.screen(e,32)
  c.save();c.globalAlpha=clamp(k*1.5)
- if(e.name==='sight'){
+ if(e.name==='sight'&&e.variant===10){
+   // Resolve the two beams on the pavement at the same width and
+   // elevation as the telegraph. The seam between them stays safe.
+   const end=e.end!,a=w.project(e),b=w.project(end)
+   const edge=(q:P,side:number)=>w.project(at(q,e.angle+PI/2,side*e.size))
+   const root=at(e,e.angle,-e.size*.97),tip=at(end,e.angle,e.size*.98)
+   for(const [width,tone] of [[1,'#ce17487c'],[.68*k,'#ff3474'],[.2*k,'#fffde8']] as const){
+     const from=at(e,e.angle,e.size*.44),to=at(end,e.angle,-e.size*.79)
+     polygon(c,[w.project(root),edge(from,-width),edge(to,-width),w.project(tip),edge(to,width),edge(from,width)],tone)
+   }
+   glow(c,a.x,a.y,49,'#ff2962',k)
+   glow(c,b.x,b.y,56,'#ff2962',k)
+   c.fillStyle=white;star(c,a.x,a.y,k*25,dir(a,b)+.51,.6)
+   for(let j=0;j<7;j++){
+     const u=(j+f)/7
+     c.fillStyle=white
+     star(c,mix(a.x,b.x,u),mix(a.y,b.y,u),k*(8+sin(j)*3),dir(a,b),.33)
+   }
+ }else if(e.name==='sight'){
    const a=w.screen(e,e.variant===9?23:58),b=w.screen(e.end!,e.variant===9?12:24)
    blade(c,a,b,k*23,'#fd1e56')
    spike(c,a,b,k*3,white)
@@ -175,6 +223,18 @@ export function outbreak(c:C,w:Stage,e:Cue,t:number){
      const u=(i+1)/10
      c.fillStyle=white;star(c,mix(a.x,b.x,u),mix(a.y,b.y,u),k*(7+sin(i)*4),dir(a,b)+f,.41)
    }
+ }else if(e.name==='pincer'&&e.variant===13){
+   const impact=ease(clamp(f*1.45)),start=e.angle-shieldCone
+   // The prow lands on the same sector that filled during wind-up.
+   ring(c,w,e,e.size,0,'#47232c',6*k,start,shieldCone*2)
+   ring(c,w,e,e.size,0,'#ffdc8a',3*k,start,shieldCone*2)
+   for(let j=-4;j<=4;j++){
+     const a=e.angle+j*shieldCone*.24,d=e.size*(.62+.38*impact)
+     const near=w.project(at(e,a,d-53*k)),end=w.screen(at(e,a,d),k*(j%2?57:24))
+     spike(c,near,end,10*k,'#793137')
+     spike(c,near,end,5*k,j%2?'#ffaa41':'#fff4c2')
+   }
+   glow(c,p.x,p.y,115,e.color,.65*k,72)
  }else if(e.name==='pincer'){
    for(const side of [-1,1]){
      const a=w.screen(at(e,e.angle+side*1.09,103),18)
@@ -492,6 +552,14 @@ export function finisher(c:C,w:Stage,e:Cue,t:number){
  const hue=e.color,a=e.angle,r=e.size
  const atHero=w.project(e)
  c.globalAlpha=clamp(s*1.68)
+ // An empty landing disturbs the puddle under the boots. Reserve the
+ // expanding fracture and the radius-wide shock for a connected plunge.
+ if(e.move==='plunge'&&!e.value){
+   const radius=13+39*ease(f)
+   for(const side of [-1,1])ring(c,w,e,radius,1,'#b4ecff',2.2*s,a+side*PI/2,2.08)
+   c.restore()
+   return
+ }
  if(e.move==='pierce'||e.move==='cross'||e.move==='sun'||e.move==='tether'){
    const start=e.move==='tether'?{x:mix(e.start!.x,e.end!.x,ease(f*.84)),y:mix(e.start!.y,e.end!.y,ease(f*.84))}:e.start!
    const p=w.screen(start,e.move==='cross'?(e.variant?15:64):32)
@@ -537,25 +605,27 @@ export function finisher(c:C,w:Stage,e:Cue,t:number){
        spike(c,at(p,normal,67*side*s),at(q,normal,side*9),8*s,'#fa9320',.35)
        spike(c,at(p,normal,66*side*s),at(q,normal,side*9),4.2*s,white,.37)
      }
-     c.fillStyle='#fff1a3';star(c,rim.x,rim.y,123*s,axis,.61)
-     c.fillStyle=white;star(c,rim.x,rim.y,155*s,axis,.26)
+     if(e.value){
+       c.fillStyle='#fff1a3';star(c,rim.x,rim.y,123*s,axis,.61)
+       c.fillStyle=white;star(c,rim.x,rim.y,155*s,axis,.26)
+     }
    }
    if(e.move==='cross'){
      glow(c,mid.x,mid.y,136,'#ff4507',s*.69)
      spike(c,at(p,axis,-25),at(q,axis,55),20*s,e.variant?'#f8315f':'#ff9831',.58)
-     if(e.variant){
+     if(e.variant&&e.value){
        c.fillStyle='#ffd949';star(c,mid.x,mid.y,95*s,axis+.8,.4)
        c.fillStyle=white;star(c,mid.x,mid.y,57*s,axis,.77)
      }
    }
    blade(c,p,q,k*s,tint)
-   c.fillStyle=white;star(c,q.x,q.y,s*42,a,.27)
+   if(e.value){c.fillStyle=white;star(c,q.x,q.y,s*42,a,.27)}
    for(const i of [-1,1]){
      const normal=axis+i*PI/2
      spike(c,at(p,normal,4),at(q,normal,15+f*k),4*s,hue)
      spike(c,at(p,normal,15+f*k*2),at(q,normal,6),2*s,white)
    }
-   const n=e.move==='sun'?23:12
+   const n=!e.value?0:e.move==='sun'?23:12
    for(let j=0;j<n;j++){
      const pos=at({x:mix(p.x,q.x,j/n),y:mix(p.y,q.y,j/n)},axis+PI/2,(13+f*92)*sin(84*j))
      c.fillStyle=j%3?white:hue

@@ -1,7 +1,8 @@
 import {Run,type Loadout} from './run.ts'
+import {foeDefs} from './combat.ts'
 import {branches,isFinisher} from './odachi.ts'
 import {arts} from './arts.ts'
-import {at,PI} from './shared.ts'
+import {at,PI,cp,type Foe,type P} from './shared.ts'
 
 // A lesson is a fresh, non-scoring tour. Only the starting positions and
 // target orders differ. Contact, step windows and seals use the normal Run.
@@ -65,5 +66,65 @@ export class Drill extends Run{
     if(this.p.dash||this.slideReady||this.p.action==='skate'&&!this.strikeDone)return '滑步斩　·　'+cut
     if(this.anchor)return '错过滑斩　·　'+(touch?'点折返回到原位':'按 Shift 回到原位')
     return touch?'朝靶机点冲刺　·　立即接连斩':'朝靶机按空格　·　立即接 J 或左键'
+  }
+}
+
+const tactics=[
+  '等虫群聚拢，回旋扫开', '横移脱离红线，追击落点', '用逆潮消去三连弹',
+  '绕开重砸，蓄力拔刀', '折返穿身破甲，半血后绕背', '横移躲光束，上挑打断',
+  '避开合螯，绕向背后', '进入青色内圈，避开触腕', '迎面出刀，把刺囊击飞',
+  '冲刺切断青缆，或站进黄圈', '走双束间隙，下一发躲正中', '横移脱离四个连续落点',
+  '先斩水母，阻止绿环治疗', '绕背或蓄满拔刀，重击后追斩', '紫环收紧时，离开回弹路径'
+]
+
+// Short, non-scoring encounters reuse real attacks, including the return
+// flight of scales and eruptions that can outlive the monster.
+export class Duel extends Run{
+  target:Foe
+  injuries=0
+  constructor(loadout:Loadout,kind:number,vertical:boolean){
+    super(Date.now()>>>0,true,loadout)
+    const a=this.p.angle=vertical?-PI/2:0
+    const ahead=(d:number,side=0)=>at(at(this.p,a,d),a+PI/2,side)
+    const add=(d:number,side=0,k=kind)=>{
+      const q=ahead(d,side)
+      return this.spawn(q.x,q.y,k,true)
+    }
+    const opponent=this.target=kind===9?add(150,-128):add(kind===4||kind===10?286:kind===13?163:219)
+    opponent.lock=.74
+    if(kind===0){add(253,66);add(253,-66)}
+    if(kind===4)opponent.max=opponent.hp=2800
+    if(kind===9){
+      const box=ahead(150,128)
+      opponent.mooring=cp(box);opponent.angle=a+PI/2
+      this.caches.push({...box,guard:opponent,capture:0,t:1})
+    }
+    if(kind===12){
+      const ally=add(210,-96,3)
+      ally.hp=48
+    }
+  }
+  harm(n:number,k:number,p:P){
+    const before=this.p.hurt
+    super.harm(n,k,p)
+    if(this.p.hurt>before)this.injuries++
+  }
+  protected extra(dt:number){
+    super.extra(dt)
+    if(this.boss&&this.boss.hp<=0){
+      this.boss=null;this.shots.length=this.marks.length=0
+    }else if(this.boss)this.bossPhase(dt)
+    if(this.caches.length)this.recoverCache(dt,!this.p.dash&&!this.swingLeft&&!this.charge&&this.ultLife<=0)
+  }
+  get subject(){return foeDefs[this.target.kind].name}
+  get cleared(){
+    return !this.foes.length&&!this.shots.length&&!this.marks.length&&!this.urchins.length&&!this.caches.length
+  }
+  instruction(touch:boolean){
+    if(this.cleared)return (this.injuries?'受击 '+this.injuries+' 次':'无伤完成')+(touch?'　·　点重练再战':'　·　F 重练　·　B 换敌')
+    if(this.target.kind===9&&!this.caches.length)return '黑匣已回收　·　击破绞索螺'
+    if(this.target.kind===12&&this.target.hp<=0)return '治疗已中止　·　追击碎路工'
+    if(!this.foes.length&&!this.caches.length)return '留意余波，继续躲避'
+    return tactics[this.target.kind]
   }
 }

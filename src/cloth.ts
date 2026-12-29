@@ -4,7 +4,7 @@ import atlas from '../art/anim.json' with {type:'json'}
 import {clamp,mix,sin,cos,normAngle,type P} from './shared.ts'
 
 interface Joint extends P {angle:number;velocity:number;z:number}
-const N=10,C=atlas.cell
+const N=10,C=atlas.cell,groundSlope=Math.tan(Math.PI/15)
 function chain():Joint[]{
   return Array.from({length:N+1},()=>({angle:2.6,velocity:0,x:0,y:0,z:0}))
 }
@@ -13,6 +13,8 @@ const fabric=[[83,7,34],[182,8,45],[242,21,47],[255,79,59],[255,163,58],[255,228
 // Positions are screen-plane pixels. Depth is sampled against the posed mesh.
 export class Streamers {
   readonly bones=[chain(),chain()]
+  private previous=[chain(),chain()]
+  private display=[chain(),chain()]
   readonly pixels=new Uint8Array(C*C*4)
   readonly texture=new T.DataTexture(this.pixels,C,C)
   private prevX=0
@@ -20,7 +22,7 @@ export class Streamers {
   private momentum={x:0,y:0}
   private ready=false
   reset(){this.ready=false;this.momentum.x=0;this.momentum.y=0}
-  update(f:Pose,p:P,t:number,dt:number,whip:number){
+  update(f:Pick<Pose,'tail'|'yaw'|'sign'>,p:P,t:number,dt:number,whip:number){
     const [tx,ty,z0]=f.tail!
     const x=tx*f.sign,y=ty
     const dx=p.x*.48+x,dy=p.y*.26+y
@@ -31,10 +33,10 @@ export class Streamers {
     }
     this.prevX=dx;this.prevY=dy
     const moving=Math.hypot(this.momentum.x,this.momentum.y)
-    this.pixels.fill(0)
     for(let k=0;k<2;k++){
       const s=this.bones[k],side=k===1?-1:1
       const r=f.yaw*Math.PI/180
+      for(let i=1;i<=N;i++)this.previous[k][i].angle=s[i].angle
       Object.assign(s[0],{x:atlas.axis+x,y:atlas.base+y+1+k,z:z0-k})
       const n=Math.max(1,Math.ceil(dt*120)),step=dt/n
       for(let slice=0;slice<n;slice++){
@@ -48,19 +50,51 @@ export class Streamers {
           let target=near+normAngle(aim-near)*clamp(u*4,.12,1)
           if(i>1)target+=normAngle(par.angle-target)*.39
           if(!this.ready){joint.angle=target;joint.velocity=0}
-          const a=normAngle(target-joint.angle)
+          const previous=joint.angle,a=normAngle(target-previous)
           joint.velocity+=(a*(720-240*u)-joint.velocity*(38-12*u))*step
           joint.angle+=joint.velocity*step
           if(i>1)joint.angle=par.angle+clamp(normAngle(joint.angle-par.angle),-.67,.67)
           const length=(k?3.12:4.45)*(.77+.23*Math.abs(cos(r)))
+          joint.z=par.z-sin(r)*length*.8-k*.32
+          // Stop the link at the ground projected at its own depth. Solve
+          // the bend, so the free end keeps its length when it skims the deck.
+          const room=atlas.base+par.z*groundSlope-2.35-par.y
+          const fall=(room/Math.min(2.6,N-i+1)+(joint.z-par.z)*groundSlope)/length
+          if(sin(joint.angle)>fall){
+            const pitch=Math.asin(clamp(fall,-1,1))
+            // Follow the outlying link's previous heading through a reversal.
+            const right=cos(this.ready&&i<N?s[i+1].angle:previous)>=0
+            joint.angle=right?pitch:Math.PI-pitch
+            if((right?1:-1)*joint.velocity>0)joint.velocity=0
+          }
           joint.x=par.x+cos(joint.angle)*length
           joint.y=par.y+sin(joint.angle)*length
-          joint.z=par.z-sin(r)*length*.8-k*.32
         }
+      }
+    }
+    this.ready=true
+  }
+  paint(weight=1,tail?:number[],yaw=0){
+    this.pixels.fill(0)
+    for(let k=0;k<2;k++){
+      let s=this.bones[k]
+      if(weight<1&&tail){
+        // Keep both silk strips attached to the displayed knot. Rebuild
+        // each segment from its bend instead of blending two textures.
+        const line=this.display[k],r=yaw*Math.PI/180
+        const length=(k?3.12:4.45)*(.77+.23*Math.abs(cos(r)))
+        Object.assign(line[0],{x:atlas.axis+tail[0],y:atlas.base+tail[1]+1+k,z:tail[2]-k})
+        for(let i=1;i<=N;i++){
+          const a=this.previous[k][i].angle,angle=a+normAngle(s[i].angle-a)*weight
+          const q=line[i],p=line[i-1]
+          q.x=p.x+cos(angle)*length
+          q.y=p.y+sin(angle)*length
+          q.z=p.z-sin(r)*length*.8-k*.32
+        }
+        s=line
       }
       for(let i=N;i>0;i--)this.strip(s[i-1],s[i],i,k)
     }
-    this.ready=true
     this.texture.needsUpdate=true
   }
   private strip(a:Joint,b:Joint,index:number,k:number){

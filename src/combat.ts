@@ -11,11 +11,11 @@ export const noInput=():Keys=>({x:0,y:0,dash:false,fire:false,attack:false,load:
 export type VisualName='hit'|'swing'|'explode'|'dash'|'back'|'damage'|'evade'|'ready'|'ult'|'storm'|'arc'|'spark'|'shove'|'spawn'|'zap'|'shot'|'collect'|'level'|'heal'|'boss'|'danger'|'reel'|'power'|'win'|'lost'|'notice'|'loot'|'land'|'wall'|'draw'|'break'|'drift'|'riposte'|'beacon'|'load'|'charged'|'cleave'|'vortex'|'sight'|'pincer'|'abyss'|'art'|'evolve'|'finish'|'awaken'|'cable'|'burst'|'rift'|'morph'|'link'
 export interface Cue extends P {
   name:VisualName;color:string;angle:number;size:number;
-  build?:number;start?:P;buildReach?:number;move?:Evolution
+  guarded?:boolean;build?:number;start?:P;buildReach?:number;move?:Evolution
   end?:P;value?:number;heavy?:boolean;variant?:number;word?:string;source?:string;targetId?:number;form?:number;lift?:number;critical?:boolean;normal?:number
 }
 export interface Mark extends P { r:number;life:number;full:number;kind:number;end?:P;owner?:number }
-export interface Pellet extends P { angle:number;speed:number;r:number;kind:number;life:number }
+export interface Pellet extends P { angle:number;speed:number;r:number;kind:number;life:number;turnIn?:number }
 export interface Anchor extends P { time:number;tip:P;tether?:boolean }
 export const foeDefs=[
   {name:'噬锈虫',hp:26,r:18,speed:84,harm:7},
@@ -27,8 +27,21 @@ export const foeDefs=[
   {name:'裂岸螯',hp:81,r:26,speed:142,harm:13},
   {name:'渊母',hp:855,r:43,speed:81,harm:16},
   {name:'爆潮囊',hp:32,r:22,speed:112,harm:14},
-  {name:'绞索螺',hp:246,r:38,speed:73,harm:13}
+  {name:'绞索螺',hp:246,r:38,speed:73,harm:13},
+  {name:'裂帆鳐',hp:66,r:24,speed:132,harm:11},
+  {name:'烛脊蜈',hp:57,r:23,speed:163,harm:11},
+  {name:'引灯水母',hp:119,r:29,speed:88,harm:9},
+  {name:'蚀铠卫',hp:197,r:37,speed:81,harm:18},
+  {name:'织夜蛾',hp:74,r:25,speed:121,harm:10}
 ]
+export const sailWidth=23,lanternReach=216,shieldReach=174,shieldCone=1.12
+export function sailLanes(e:Foe){
+  const side=e.angle+PI*.5
+  return [-1,1].map(h=>({a:at(e,side,h*59),b:at(e.target,side,h*59)}))
+}
+export function inShieldArc(e:Foe,p:P){
+  return dist(e,p)<=shieldReach&&Math.abs(normAngle(dir(e,p)-e.angle))<=shieldCone
+}
 export const rupture={range:495,near:49,spread:.263,offset:.97}
 export const burstRadius=148,hawserRadius=38
 export function inRift(point:P,origin:P,angle:number){
@@ -177,6 +190,14 @@ export class Combat implements View {
     if(e.hp<=0||e.spawn<.19)return
     const crit=this.rand()<this.crit||source==='return'
     const launch=e.kind===8&&(source==='main'||source==='iai'||source==='dash'||source==='return'||source==='finish')
+    // The split prow takes ordinary blade strikes on the shield. Its
+    // flank stays open, and a committed smash leaves the shell exposed.
+    const guarded=e.kind===13&&e.stun<=0&&Math.abs(normAngle(dir(e,this.p)-e.angle))<=shieldCone&&
+      !(source==='iai'&&this.power===1||source==='return'||source==='ult'||source==='finish'||source==='urchin')
+    if(guarded){
+      power*=.24
+      if(e.flash<=0)this.emit('spark',at(e,e.angle,e.radius),AMBER,e.angle,18)
+    }
     const amount=Math.max(launch?e.hp:1,Math.round(power*this.force*(crit?this.critPower:1)*(.941+this.rand()*.118)))
     this.biggest=Math.max(amount,this.biggest)
     this.total+=Math.min(e.hp,amount)
@@ -187,27 +208,28 @@ export class Combat implements View {
     const high=blade&&this.combo===1,spin=blade&&this.combo===2
     const strong=crit||spin||source==='finish'||returning||ult||drawn&&this.power===1||blade&&this.p.action==='skate'
     const knock=direct||source==='rocket'||source==='jet'
-    const k=e.kind===4?.023:e.kind===7?.19:e.kind===3||e.kind===9?.43:e.kind===6?.78:1
+    const k=e.kind===4?.023:e.kind===7?.19:e.kind===13?guarded?0:.37:e.kind===3||e.kind===9?.43:e.kind===6?.78:1
     const shove=(knock?(strong?591:427):148)*force*k
     const axis=drawn||returning||source==='dash'?this.p.angle:blade&&!spin?this.p.angle+normAngle(angle-this.p.angle)*.42:angle
     e.recoil.x+=cos(axis)*shove;e.recoil.y+=sin(axis)*shove
     e.flash=Math.max(e.flash,direct?(strong?.116:.084):.042)
-    const interrupt=e.kind!==4&&(e.kind!==7||ult||drawn&&this.power===1||returning)&&(tide||drawn&&this.power===1||(e.wind<=0||returning||ult||spin||high)&&(e.progress<=0||returning||ult))
+    const interrupt=!guarded&&e.kind!==4&&(e.kind!==7||ult||drawn&&this.power===1||returning)&&(tide||drawn&&this.power===1||(e.wind<=0||returning||ult||spin||high)&&(e.progress<=0||returning||ult))
     if(interrupt){
       e.stun=Math.max(e.stun,knock?(high?.326:strong?.214:.137):.032)
       if(e.wind>0||e.progress>0){e.wind=0;e.progress=0;e.lock=.78}
     }
     const elev=e.lift
-    if(knock&&(e.react<=0||direct&&e.reaction!=='u')){
+    if(knock&&(!guarded||e.hp<=0)&&(e.react<=0||direct&&e.reaction!=='u')){
       e.push=axis
       e.reaction=high&&interrupt?'u':spin&&interrupt?'d':'h'
       e.react=e.duration=e.reaction==='u'?.32:e.reaction==='d'?.23:strong?.221:.172
       e.air=e.reaction==='u'?(e.kind===3?32:63):0
     }
     // Hit sparks originate at the near surface. Damage numbers use the same event.
-    const point=at(e,angle,-Math.min(e.radius*(e.kind===4?.62:.42),dist(e,this.p)*.44))
+    const stopped=guarded&&e.hp>0
+    const point=stopped?at(e,e.angle,e.radius):at(e,angle,-Math.min(e.radius*(e.kind===4?.62:.42),dist(e,this.p)*.44))
     const contact={variant:e.kind,source,form:blade?this.combo:drawn?3:tide?4:undefined,targetId:e.id,heavy:strong,critical:crit,lift:elev,normal:axis}
-    this.emit('hit',point,color,angle,force,{...contact,value:amount})
+    this.emit('hit',point,stopped?AMBER:color,angle,force,stopped?{...contact,value:amount,guarded:true,normal:e.angle}:{...contact,value:amount})
     if(blade||drawn||source==='dash'){
       this.heat(e.kind===4?4:crit?2.42:1.42)
       if(crit)this.stop(.075)
@@ -273,6 +295,9 @@ export class Combat implements View {
   cancelInput(){
     this.cuts.length=0
     this.dashBuffer=this.ultBuffer=this.skillBuffer=0
+    this.cancelCharge()
+  }
+  cancelCharge(){
     this.winding=this.letGo=false
     this.charge=this.whiteFire=0
   }
@@ -726,7 +751,7 @@ export class Combat implements View {
       e.x+=cos(theta)*len;e.y+=sin(theta)*len
       e.moving+=len/(k===4?143:k===1?125:k===3?89:57)
     }
-    if(k===2||k===5||k===7||k===8||k===9)e.moving+=dt*(k===7?.51:.86)
+    if(k===2||k===5||k===7||k===8||k>=9&&k!==11&&k!==13)e.moving+=dt*(k===7?.51:.86)
     if(e.progress>0){
       const prev=cp(e)
       const speed=k===1?637:k===6?724:558
@@ -747,7 +772,33 @@ export class Combat implements View {
       if(e.lock<=0&&d<545)this.windup(e,13,1.16)
       return
     }
+    if(k===13){
+      // Turn slowly enough that a correctly timed sidestep reaches the back.
+      e.angle+=clamp(normAngle(a-e.angle),-dt*2.18,dt*2.18)
+      if(d>107)move(detour(e,p,16,e.angle),step)
+      if(e.lock<=0&&d<158&&Math.abs(normAngle(a-e.angle))<.54)this.windup(e,17,.84)
+      return
+    }
     e.angle=a
+    if(k>=10){
+      const side=e.id%2?1:-1
+      if(k===11){
+        if(d>102)move(detour(e,p,10,a+side*.2),step)
+        else move(a+side*PI*.58,step*.71)
+        if(e.lock<=0&&d<292)this.windup(e,15,.58)
+      }else{
+        const near=k===12?128:k===14?224:279
+        if(d>near+117)move(a,step)
+        else if(d<near)move(a+PI,step*.71)
+        else move(a+PI*.5*side,step*(k===10?1.14:.7))
+        if(e.lock<=0&&d<509){
+          if(k===10)this.windup(e,e.step++%2?7:14,.97)
+          else if(k===14)this.windup(e,18,.92)
+          else if(k===12)this.windup(e,e.step++%2?2:16,1.13)
+        }
+      }
+      return
+    }
     const melee=k===0
     if(k===5){
       // The gaze locks the line at wind-up. Sliding sideways leaves it.
@@ -817,7 +868,8 @@ export class Combat implements View {
     limit(e,e.radius*.42)
     e.intent=what;e.wind=duration;e.windMax=duration
     e.target=cp(e.mooring??this.p);e.angle=dir(e,e.target)
-    if(what===7)e.target=at(e,e.angle,672)
+    if(what===7||what===14)e.target=at(e,e.angle,672)
+    if(what===15)e.target=at(e,e.angle,Math.min(395,dist(e,this.p)+87))
     if(what===1||what===8){
       // Clip the whole route on the near side of wreckage. Both the
       // warning and the moving body use this same locked segment.
@@ -830,7 +882,7 @@ export class Combat implements View {
         e.target=probe
       }
     }
-    if(what>0)this.emit('danger',e,PINK,e.angle,e.radius,{variant:e.kind})
+    if(what>0)this.emit('danger',e,PINK,e.angle,e.radius,e.kind>=10?{variant:e.kind,value:what}:{variant:e.kind})
   }
   mark(pos:P,r:number,delay:number,kind:number,end?:P,owner=4){
     this.marks.push({...cp(pos),r,life:delay,full:delay,kind,end,owner})
@@ -839,13 +891,15 @@ export class Combat implements View {
     for(let i=0;i<n;i++){
       const angle=e.angle+(width===TAU?i*TAU/n:width*(i/(n-1)-.5))
       const origin=at(e,angle,e.radius)
-      this.shots.push({...origin,angle,speed,r:e.kind===4?9:7,kind:e.kind,life:4.8})
+      const b:Pellet={...origin,angle,speed,r:e.kind===4?9:7,kind:e.kind,life:4.8}
+      if(e.kind===14){b.turnIn=1.22;b.life=2.54}
+      this.shots.push(b)
     }
-    this.emit('shot',e,PINK,e.angle,e.radius)
+    this.emit('shot',e,PINK,e.angle,e.radius,e.kind>=10?{variant:e.kind}:undefined)
   }
   private resolveFoe(e:Foe){
     const k=e.kind,strong=k===4&&e.hp<e.max*.5
-    e.lock=[1.12,2.48,2.58,1.72,strong?.93:1.41,2.67,1.85,2.21,1.2,2.02][k]
+    e.lock=[1.12,2.48,2.58,1.72,strong?.93:1.41,2.67,1.85,2.21,1.2,2.02,3.23,2.85,2.3,2.68,3.35][k]
     if(e.intent===0){
       this.emit('shove',e,PINK,e.angle,42)
       if(dist(this.p,e)<51)this.harm(7,k,e)
@@ -877,7 +931,31 @@ export class Combat implements View {
     }else if(e.intent===13){
       if(onSegment(this.p,e,e.target)<hawserRadius)this.harm(foeDefs[k].harm,k,e)
       this.emit('sight',e,PINK,e.angle,hawserRadius,{end:cp(e.target),variant:k})
-    }else if(e.intent===2)this.volley(e,k===9?5:3,k===9?.87:.44,214)
+    }else if(e.intent===14){
+      for(const {a,b} of sailLanes(e)){
+        if(onSegment(this.p,a,b)<sailWidth)this.harm(foeDefs[k].harm,k,e)
+        this.emit('sight',a,'#ff618e',e.angle,sailWidth,{end:b,variant:k})
+      }
+    }else if(e.intent===15){
+      // The line locks first. Each patch then has its own readable
+      // expanding footprint and resolves in order, even if the worm dies.
+      for(let j=1;j<=4;j++){
+        const q={x:mix(e.x,e.target.x,j/4),y:mix(e.y,e.target.y,j/4)}
+        this.mark(q,42,.36+j*.155,15,undefined,k)
+      }
+    }else if(e.intent===16){
+      for(const ally of this.foes){
+        if(ally===e||ally.kind===4||ally.kind===7||ally.kind===12||ally.hp<=0||ally.hp>=ally.max||dist(ally,e)>lanternReach)continue
+        ally.hp=Math.min(ally.max,ally.hp+Math.ceil(ally.max*.4))
+        this.emit('reel',e,'#b1f077',dir(e,ally),1,{end:cp(ally)})
+      }
+      this.emit('arc',e,'#a3ea81',0,lanternReach)
+    }else if(e.intent===17){
+      if(inShieldArc(e,this.p))this.harm(foeDefs[k].harm,k,e)
+      this.emit('pincer',e,'#ff9359',e.angle,shieldReach,{variant:k})
+      e.stun=1.18
+    }else if(e.intent===18)this.volley(e,5,1.28,305)
+    else if(e.intent===2)this.volley(e,k===9?5:3,k===9?.87:.44,214)
     else if(e.intent===3){
       this.emit('explode',e,PINK,e.angle,41,{variant:-1})
       this.emit('shove',e,PINK,e.angle,156)
@@ -918,10 +996,14 @@ export class Combat implements View {
       z.life-=dt
       if(z.life>0)continue
       this.emit(z.end?'zap':'explode',z,PINK,0,z.r,{end:z.end,variant:-1,heavy:true})
-      if((z.end?onSegment(p,z,z.end):dist(p,z))<z.r+11)this.harm(z.owner===7?14:18,z.owner??4,z)
+      if((z.end?onSegment(p,z,z.end):dist(p,z))<z.r+11)this.harm(z.owner===7?14:z.owner===11?foeDefs[11].harm:18,z.owner??4,z)
     }
     this.marks=this.marks.filter(z=>z.life>0)
     for(const b of this.shots){
+      if(b.turnIn!==undefined&&(b.turnIn-=dt)<=0){
+        b.angle+=PI;b.speed=355;b.turnIn=undefined
+        this.emit('spark',b,'#d692ff',b.angle,8)
+      }
       b.x+=dt*b.speed*cos(b.angle);b.y+=dt*b.speed*sin(b.angle);b.life-=dt
       if(dist(b,p)<b.r+16){
         this.harm(foeDefs[b.kind].harm,b.kind,b)
@@ -980,6 +1062,7 @@ export class Combat implements View {
       if(p.phase===1)p.action='idle'
     }
   }
+  protected keepFoe(e:Foe){return e.hp>0}
   protected extra(_dt:number){}
   update(dt:number,input:Keys){
     if(this.p.hp<=0)return
@@ -1021,9 +1104,10 @@ export class Combat implements View {
       if(!e.mooring&&!e.progress&&!e.wind){
         for(let j=0;j<i;j++){
           const q=this.foes[j]
-          if(q.hp<=0||q.spawn<.31||q.progress>0)continue
-          const dx=q.x-e.x,dy=q.y-e.y,min=(q.radius+e.radius)*.94
-          if(Math.abs(dx)>min||Math.abs(dy)>min)continue
+          const dx=q.x-e.x,min=(q.radius+e.radius)*.94
+          if(Math.abs(dx)>min)continue
+          const dy=q.y-e.y
+          if(Math.abs(dy)>min||q.hp<=0||q.spawn<.31||q.progress>0)continue
           const d=Math.hypot(dx,dy)||.01
           if(d>=min)continue
           const v=(min-d)*.31/d,weight=q.wind||q.mooring?1:q.radius/(q.radius+e.radius)
@@ -1031,15 +1115,18 @@ export class Combat implements View {
           q.x+=dx*v*(1-weight);q.y+=dy*v*(1-weight)
         }
       }
-      const pos=cp(e)
+      const x=e.x,y=e.y
       limit(e,e.radius*.42)
-      if(e.react>0&&(e.x!==pos.x||e.y!==pos.y)&&Math.hypot(e.recoil.x,e.recoil.y)>150){
-        if(e.x!==pos.x)e.recoil.x*=-.28
-        if(e.y!==pos.y)e.recoil.y*=-.28
+      if(e.react>0&&(e.x!==x||e.y!==y)&&Math.hypot(e.recoil.x,e.recoil.y)>150){
+        if(e.x!==x)e.recoil.x*=-.28
+        if(e.y!==y)e.recoil.y*=-.28
         this.emit('wall',e,AMBER,e.push,61,{variant:e.kind})
       }
     }
-    this.foes=this.foes.filter(e=>e.hp>0)
+    // Compact only after the complete interaction pass, preserving update order.
+    let kept=0
+    for(const e of this.foes)if(this.keepFoe(e))this.foes[kept++]=e
+    this.foes.length=kept
     this.extra(dt)
   }
 }

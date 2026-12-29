@@ -3,7 +3,8 @@
 import {localPreview} from './browser.mjs'
 import {mkdirSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
-mkdirSync('verification/aftertide',{recursive:true})
+const dest=process.argv.includes('--tides')?'verification/tides12':'verification/aftertide'
+mkdirSync(dest,{recursive:true})
 await localPreview('',async page=>{
  await page.locator('.home').waitFor()
  const report=await page.evaluate(async()=>{
@@ -51,5 +52,5 @@ await localPreview('',async page=>{
  assert(r.every(a=>a.glError===0&&a.visible===9&&a.chunks<=25))
  assert(range('textures')[1]-range('textures')[0]<=3&&range('geometries')[1]-range('geometries')[0]<=9)
  assert(report.unique>70&&report.visited.length===9)
- writeFileSync('verification/aftertide/endurance.json',JSON.stringify({mode:'10 simulated minutes, world streaming, 10 Hz render samples, 24 arena resets; not FPS',browser:page.context().browser().version(),...report},null,2)+'\n')
+ writeFileSync(dest+'/endurance.json',JSON.stringify({mode:'10 simulated minutes, world streaming, 10 Hz render samples, 24 arena resets; not FPS',browser:page.context().browser().version(),...report},null,2)+'\n')
 },1280,720)

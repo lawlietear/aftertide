@@ -4,28 +4,33 @@ import {localPreview} from './browser.mjs'
 import {mkdirSync,writeFileSync} from 'node:fs'
 import assert from 'node:assert/strict'
 const key=process.argv[2]??'now'
-const dest='temp/aftertide/transfer-'+key+'/'
+const suite=process.argv[3]??'aftertide'
+const dest='temp/'+suite+'/transfer-'+key+'/'
 mkdirSync(dest,{recursive:true})
-mkdirSync('verification/aftertide',{recursive:true})
+mkdirSync('verification/'+suite,{recursive:true})
 await localPreview('',async page=>{
  await page.locator('.home').waitFor()
  const {stats,imgs}=await page.evaluate(async()=>{
    const {camera}=await (await import('/src/main.ts')).session
    const {Run}=await import('/src/run.ts')
    const {noInput}=await import('/src/combat.ts')
-   const w=camera.world,gl=w.renderer.getContext(),n=w.actor.map.image.width
-   const counter={frames:0,hero:0,ghosts:0,historyBytes:0,poseBytes:0,calls:0}
+   const w=camera.world,gl=w.renderer.getContext(),n=w.actor.trails.image.width
+   const counter={frames:0,hero:0,ghosts:0,historyBytes:0,poseBytes:0,calls:0,sizes:{}}
    const upload2=gl.texSubImage2D.bind(gl),upload3=gl.texSubImage3D.bind(gl)
    gl.texSubImage2D=(...args)=>{
+     if(args[8]===w.actor.map.image.data){
+       const size=args[4]
+       counter.sizes[size]=(counter.sizes[size]??0)+1
+       counter.hero++;counter.poseBytes+=size*args[5]*4
+     }
      if(args[4]===n){
-       if(args[5]===n){counter.hero++;counter.poseBytes+=n*n*4}
        if(args[5]===n*5){counter.historyBytes+=n*n*20;counter.ghosts++;counter.calls++}
      }
      return upload2(...args)
    }
    gl.texSubImage3D=(...args)=>{
      if(args[5]===n&&args[6]===n){
-       counter.historyBytes+=n*n*args[7]*4;counter.ghosts++;counter.calls++
+       counter.historyBytes+=n*n*args[7]*(args[8]===gl.RED?1:4);counter.ghosts++;counter.calls++
      }
      return upload3(...args)
    }
@@ -67,5 +72,5 @@ await localPreview('',async page=>{
  assert(stats.ghosts>40&&stats.hero>350)
  imgs.forEach((img,i)=>writeFileSync(dest+i+'.png',Buffer.from(img,'base64')))
  console.log(key,stats)
- writeFileSync('verification/aftertide/transfer-'+key+'.json',JSON.stringify(stats,null,2)+'\n')
+ writeFileSync('verification/'+suite+'/transfer-'+key+'.json',JSON.stringify(stats,null,2)+'\n')
 },1280,720)

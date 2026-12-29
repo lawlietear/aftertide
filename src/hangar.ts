@@ -22,9 +22,14 @@ const threatTips=[
   '侧行绕后，冲近后向前合螯。绕到背面，与落点保持距离。',
   '触腕拍击外圈。进入内圈贴身进攻，击败它会强化一个战技。',
   '橙色刺囊会膨胀自爆。直接命中可将它斩飞，撞进敌群引爆。',
-  '守在后两次空投旁。冲刺断缆可夺箱，也可避开脉冲进黄圈。'
+  '守在空投旁。冲刺断缆可夺箱，也可避开脉冲进黄圈。',
+  '双束间留有窄路。下一发改射正中，盯准红线横移。',
+  '抬头锁定地面，四次爆破依次逼近。横移离开整列红圈。',
+  '绿环给周围小怪疗伤。低于六成生命时，击破可回 6 点。',
+  '橙弧减免正面伤害。绕背或蓄满拔刀，扇形重击后有空档。',
+  '紫色鳞弹飞出后沿原路返回。亮圈收拢时离开弹道。'
 ]
-const family=['机械群','追猎者','远射','重甲','首领','凝视','伏击','深海精英','反制','守匣者']
+const family=['机械群','追猎者','远射','重甲','首领','凝视','伏击','深海精英','反制','守匣者','双束','逐爆','援护','盾阵','回弹']
 export function sigil(i:number){
   return '<i class="sigil" aria-hidden="true" style="background-position:'+i%3*50+'% '+Math.floor(i/3)*100+'%"></i>'
 }
@@ -36,7 +41,7 @@ function equipment(data:Loadout,slot:number,touch:boolean){
   const {pair,pressure,refuge}=data
   const unlocked=unlockedPressure(refuge)
   const levels=pressures.map((name,i)=>`<button data-pressure="${i}" aria-pressed="${i===pressure}" ${i>unlocked?'disabled':''}>
-    <b>${name}</b><small>${i>unlocked?'通关「'+pressures[i-1]+'」解锁':['标准强度','血 +18% · 伤 +23% · 半血追潮','血 +38% · 伤 +48% · 第二波起追潮'][i]}</small></button>`).join('')
+    <b>${name}</b><small>${i>unlocked?'通关「'+pressures[i-1]+'」解锁':['标准强度','血 +18% 起 · 伤 +23% · 五分钟追潮','血 +38% 起 · 伤 +48% · 第二波起追潮'][i]}</small></button>`).join('')
   const hands=pair.map((id,i)=>`<button data-hand="${i}" aria-pressed="${slot===i}">${sigil(id)}<span><small>${touch?i?'副战技':'主战技':i?'C / I　副战技':'R / L　主战技'}</small><b>${arts[id].name}</b></span></button>`).join('')
   const choices=arts.map((a,i)=>{
     const linked=pair.indexOf(i as ArtId)
@@ -87,25 +92,30 @@ export function schools(g?:Run,touch=false){
         <small>${schoolPractice[k]}</small>${moves}</section>`
     }).join('')}</div>`
 }
-function codex({refuge}:Loadout){
-  const cards=foeDefs.map((f,i)=>{
-    const found=refuge.codex.includes(i)
-    return `<div class="specimen ${found?'found':''}">
+function codex({refuge}:Loadout,page:number){
+  const groups=['旧城机群','深海异体','新潮来客']
+  const tabs=groups.map((label,i)=>'<button data-pack="'+i+'" aria-pressed="'+(i===page)+'">'+label+'</button>').join('')
+  const cards=foeDefs.slice(page*5,page*5+5).map((f,k)=>{
+    const i=page*5+k,found=refuge.codex.includes(i)
+    return `<button data-opponent="${i}" class="specimen ${found?'found':''}">
       <div class="catalog"><span>NO. ${String(i+1).padStart(2,'0')}</span><em>${found?'已收录':family[i]}</em></div>
       <canvas width="108" height="98" data-foe="${i}" aria-label="${f.name}"></canvas>
-      <h3>${f.name}</h3><p>${threatTips[i]}</p></div>`
+      <h3>${f.name}<span>试招 ›</span></h3><p>${threatTips[i]}</p></button>`
   }).join('')
-  return `<p class="schoolIntro">已收录 ${refuge.codex.length} / ${foeDefs.length}　　正式战斗击破后解锁彩色记录。提前熟悉预警与安全区。</p><div class="specimens">${cards}</div>`
+  return `<div class="codexTabs">${tabs}<span>已收录 ${refuge.codex.length} / ${foeDefs.length}</span></div>
+    <div class="specimens">${cards}</div>
+    <p class="catalogHint">点选任一异体练习应对。练习中生命自动恢复，首领血量缩短。正式击破后解锁彩色档案。</p>`
 }
 export class Hangar{
   data:Loadout
   slot=0
   private tick=-1
+  private pack=0
   private touch=matchMedia('(pointer:coarse)').matches
   constructor(data:Loadout){this.data=data}
   page(page:Tab){
     const buttons=tabs.map((id,k)=>'<button data-act="'+id+'" aria-pressed="'+(page===id)+'">'+tabNames[k]+'</button>').join('')
-    const body=page==='loadout'?equipment(this.data,this.slot,this.touch):page==='refuge'?installations(this.data):page==='bestiary'?codex(this.data):schools(undefined,this.touch)
+    const body=page==='loadout'?equipment(this.data,this.slot,this.touch):page==='refuge'?installations(this.data):page==='bestiary'?codex(this.data,this.pack):schools(undefined,this.touch)
     return `<div class="veil haven"><article><header><div class="eyebrow">AFTERTIDE　/　K–07</div>
        <nav>${buttons}</nav><div class="crystal">${sigil(5)}<b>${this.data.refuge.crystals}</b> 潮晶</div></header>
        <section class="inside">${body}</section>
@@ -122,7 +132,8 @@ export class Hangar{
   }
   use(b:HTMLButtonElement){
     const a=b.dataset,d=this.data
-    if(a.hand!==undefined)this.slot=+a.hand
+    if(a.pack!==undefined){this.pack=+a.pack;this.tick=-1}
+    else if(a.hand!==undefined)this.slot=+a.hand
     else if(a.art!==undefined)this.equip(+a.art as ArtId)
     else if(a.pressure!==undefined&&+a.pressure<=unlockedPressure(d.refuge))d.pressure=+a.pressure as Pressure
     else if(a.buy!==undefined)d.refuge=raiseFacility(d.refuge,+a.buy as FacilityId)

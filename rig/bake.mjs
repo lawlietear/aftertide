@@ -4,6 +4,7 @@ import {runner,animate,actionCounts,cyclic} from './runner.mjs'
 import {machines,recoil} from './scavengers.mjs'
 import {urchin,leviathan} from './leviathan.mjs'
 import {abyssMachines,abyssRecoil,winchSnail} from './abyss.mjs'
+import {breakers} from './breakers.mjs'
 import {render,CELL,AXIS,BASE} from './raster.mjs'
 
 // Only side-on measurements are needed by the player rules. Every
@@ -19,7 +20,7 @@ function bake(model,name,count,angles,loop,pose){
 }
 for(const [name,count] of Object.entries(actionCounts))
   bake(hero,name,count,yaws,cyclic.includes(name),t=>animate(hero,name,t))
-const creatures=machines.concat(abyssMachines,[urchin,leviathan,winchSnail])
+const creatures=machines.concat(abyssMachines,[urchin,leviathan,winchSnail],breakers)
 creatures.forEach((f,k)=>{
   const m=f()
   const angles=[-63,-24,14,47,78]
@@ -29,7 +30,7 @@ creatures.forEach((f,k)=>{
 })
 // Pack tight rectangles. Store the origin of the virtual untrimmed frame so
 // a mirrored body, sword, fabric and depth all stay in the same pixel space.
-const width=2560,pad=2
+const width=3584,pad=2
 const meta=frames.map(({sockets,box})=>({...sockets,box,x:0,y:0}))
 let x=pad,y=pad,row=0
 for(const f of [...meta].sort((a,b)=>b.box[3]-a.box[3])){

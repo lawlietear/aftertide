@@ -3,46 +3,16 @@
 import * as T from 'three'
 export const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z)
 export const rad=Math.PI/180, s=Math.sin, c=Math.cos
-export const colors={
- silk:'65537d afa1c1 f1ddca fff3dc',
- lining:'350d30 802344 c5334c fd846c',
- moon:'3e344e 776e98 b9afd4 f3e9fa',
- frost:'766f9d c1badc fbf2ec fffef6',
- sash:'551331 b8253e f64244 ffa458',
- brocade:'65402f b6784a f6c273 fff8d4',
- pearl:'827caa bfbad9 eae5ef fff8ed',
- haze:'594e82 8c83ac c7bdda ece2f7',
- hem:'4a3657 84709a b9aac3 e6dabf',
- garnet:'530824 a00825 ca1826 e84637',
- amber:'7c3228 d95e1c ff9a31 ffc34a',
- porcelain:'c99897 eacbbb f1ddc9 f9e6d7',
- plum:'270d2a 7a1536 ba0e35 f1363b',
- knot:'b1092f d31737 ff3334 ff8055',
- edge:'93bad6 cfeaff f3ffff ffffff',
- velvet:'0c0819 181222 272033 40394b',
- ink:'080917 111122 1c1c2f 282a3e',
- rubber:'080915 17152a 24233b 39344a',
- pants:'110f21 242137 323450 4b5570',
- steel:'161627 353246 585670 8897a4',
- chrome:'33283a 646276 b1b6be fff2ca',
-  orange:'9f1527 e43a10 ff651b ffb132',
- gold:'82311c c77b21 ffb631 fff5a0',
-  skin:'af4936 f08855 ffbd83 ffe0b8',
- snow:'766583 b8b3c6 fff3d8 fffff4',
- chalk:'5b4f69 94869a d5d1c9 fff4d6',
- ice:'087c9d 21e3ed 94fffc f0ffff',
- led:'79ffff a6ffff e4ffff ffffff',
- hazard:'fe1830 ff5224 ffa632 fffaaa',
- plasma:'ba0643 ff0b53 ff3851 ffe476',
- bone:'413142 806461 ab9280 ffcc91',
- scale:'241831 58223f 8e2538 d83a30',
- iron:'141526 202337 383c50 55546a',
- violet:'372558 6e4295 d572ef ffc0f0',
- oxide:'2c182d 6f3441 b45839 f59139',
- teal:'0b1730 0e3a4d 216477 54a9ad',
- black:'050511 090811 0e0c17 17131c'
+import preset from './palette.json' with {type:'json'}
+export const colors={...preset}
+export const ramps={}
+export function setRamp(key,value){
+  if(!Object.hasOwn(preset,key)||typeof value!=='string'||!/^([0-9a-fA-F]{6} ){3}[0-9a-fA-F]{6}$/.test(value))
+    throw Error('Invalid four-tone ramp: '+key)
+  colors[key]=value.toLowerCase()
+  ramps[key]=colors[key].split(' ').map(a=>a.match(/../g).map(i=>parseInt(i,16)))
 }
-export const ramps=Object.fromEntries(Object.entries(colors).map(([k,v])=>[k,v.split(' ').map(a=>a.match(/../g).map(i=>parseInt(i,16)))]))
+for(const [k,v] of Object.entries(colors))setRamp(k,v)
 let geoIndex=0
 const mats={}
 export function bone(parent,name,pos=[0,0,0]) {
@@ -60,6 +30,31 @@ function part(b,geo,key,pos,rot){
   if(rot)mesh.rotation.set(...rot.map(i=>i*rad))
   b.add(mesh)
   return mesh
+}
+// Bake scale into the attached solids, never into the joint (IK needs orthonormal frames).
+export function stretch(bone,factor){
+  if(factor===1)return
+  for(const mesh of bone.children){
+    if(!mesh.isMesh)continue
+    mesh.updateMatrix()
+    mesh.geometry.applyMatrix4(mesh.matrix)
+    mesh.geometry.scale(1,factor,1)
+    mesh.position.set(0,0,0)
+    mesh.quaternion.identity()
+    mesh.scale.set(1,1,1)
+  }
+}
+export function attachSections(root,sections){
+  for(const [name,parts] of Object.entries(sections)){
+    const parent=root.getObjectByName(name)
+    if(!parent?.isBone)throw Error('Missing costume joint: '+name)
+    for(const [key,[pos,index]] of Object.entries(parts)){
+      const geometry=new T.BufferGeometry()
+      geometry.setAttribute('position',new T.Float32BufferAttribute(pos,3))
+      geometry.setIndex(index)
+      part(parent,geometry,key,[0,0,0])
+    }
+  }
 }
 export function box(b,key,p,d,r){return part(b,new T.BoxGeometry(...d),key,p,r)}
 export function oval(b,key,p,d,r,n=9){
@@ -108,14 +103,40 @@ export function absolute(b,q){
   b.updateWorldMatrix(false,false)
 }
 // Articulated limbs extend along -Y. Solve the elbow/knee plane from a bend pole.
-export function ik(first,second,target,pole,lowerLen,bendFrame=false){
+export function ik(first,second,target,pole,lowerLen,bendFrame=false,jointFloor=-Infinity,outerLimit=Infinity){
   const start=point(first),a=second.position.length(),b=lowerLen
   const ray=target.clone().sub(start)
   const len=T.MathUtils.clamp(ray.length(),Math.abs(a-b)+.025,a+b-.004)
   ray.normalize()
   const along=(a*a+len*len-b*b)/(2*len)
   const perp=pole.addScaledVector(ray,-pole.dot(ray)).normalize()
-  const elbow=ray.clone().multiplyScalar(along).addScaledVector(perp,Math.sqrt(Math.max(0,a*a-along*along)))
+  const radius=Math.sqrt(Math.max(0,a*a-along*along))
+  // Deep heel recovery can send the bend pole sideways when the ankle
+  // points almost straight back. Constrain the cuff on the same IK circle.
+  const centerZ=start.z+ray.z*along
+  if(centerZ+radius*perp.z>outerLimit){
+    const flat=Math.hypot(ray.x,ray.y)
+    if(radius*flat>1e-6){
+      const z=T.MathUtils.clamp((outerLimit-centerZ)/(flat*radius),-1,1)
+      const forward=V(-ray.y/flat,ray.x/flat,0)
+      const side=V(-ray.x*ray.z/flat,-ray.y*ray.z/flat,flat)
+      perp.copy(side).multiplyScalar(z).addScaledVector(forward,Math.sqrt(1-z*z))
+    }
+  }
+  const centerY=start.y+ray.y*along
+  if(centerY+radius*perp.y<jointFloor){
+    // The knee is free to move around the hip–ankle axis. Pick the nearest
+    // admissible point on that circle, preserving both lengths and the foot.
+    const flat=Math.hypot(ray.x,ray.z)
+    if(radius*flat>1e-6){
+      const up=V(-ray.x*ray.y/flat,flat,-ray.z*ray.y/flat)
+      const rim=V(-ray.z/flat,0,ray.x/flat)
+      const y=T.MathUtils.clamp((jointFloor-centerY)/(flat*radius),-1,1)
+      const side=perp.dot(rim)<0?-1:1
+      perp.copy(up).multiplyScalar(y).addScaledVector(rim,side*Math.sqrt(1-y*y))
+    }
+  }
+  const elbow=ray.clone().multiplyScalar(along).addScaledVector(perp,radius)
   const fore=ray.clone().multiplyScalar(len).sub(elbow)
   function aim(segment,dir){
     const dy=dir.normalize().negate()

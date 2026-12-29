@@ -205,7 +205,7 @@ void main(){
   vec2 b=(region.xy+uv*max(vec2(1.),region.zw-region.xy))/sheet.z;
   vec2 face=frame.w>.5?vec2(frame.z<0.?1.-uv.x:uv.x,uv.y):b;
   vec2 sprite=vec2(frame.z<0.?1.-face.x:face.x,face.y);
-  vec2 local=sprite-vec2(.5,sheet.w);
+  vec2 local=(frame.w>.5?b:sprite)-vec2(.5,sheet.w);
   if(params.w<0.){
     local.y*=-.64;
     view.z-=local.y*placement.w*1.64-1.4;
@@ -213,6 +213,7 @@ void main(){
   view.xy+=local*placement.w;
   vUv=(frame.xy+face*sheet.z)/sheet.xy;
   bounds=(frame.xyxy+region)/sheet.xyxy;
+  if(frame.w>.5)bounds.w=b.y;
   vLocal=sprite;
   hero=frame.w;
   data=params;
@@ -222,7 +223,7 @@ void main(){
 }
 `
 export const unitFrag=`
-uniform sampler2D units,playerMap,fabric;
+uniform sampler2D units,playerMap;
 uniform highp sampler2DArray trails;
 uniform vec4 actorRect,sheet;
 varying vec4 bounds;
@@ -232,42 +233,73 @@ uniform vec3 impactLight;
 varying vec2 vUv,vLocal;
 varying vec4 data;
 varying float hero;
+// The alpha byte stores camera-space depth. Filtering it as coverage
+// makes a far blade disappear and turns the outer transparent texels
+// into black fringes. Resolve native material samples before the flash.
+vec4 rinSample(vec2 p, vec2 span){
+  if(span.x*float(textureSize(playerMap,0).x)<1.27)return texture2D(playerMap,p);
+  vec2 q=.26*span;
+  vec4 a=texture2D(playerMap,p-q);
+  vec4 b=texture2D(playerMap,p+q);
+  vec4 c=texture2D(playerMap,p+vec2(q.x,-q.y));
+  vec4 d=texture2D(playerMap,p+vec2(-q.x,q.y));
+  vec4 covered=step(vec4(.001),vec4(a.a,b.a,c.a,d.a));
+  float n=dot(covered,vec4(1.));
+  return vec4((a.rgb+b.rgb+c.rgb+d.rgb)/max(1.,n),step(1.5,n));
+}
 void main(){
  vec2 uv=vUv;
+ vec2 span=fwidth(vLocal);
  if(data.w<0.)uv.x+=.00059*sin(floor(gl_FragCoord.y/2.)*4.94+clockTime*7.9);
  bool inside=all(greaterThanEqual(uv,bounds.xy))&&all(lessThan(uv,bounds.zw));
  if(!inside&&hero<.5)discard;
  vec4 col;
  if(hero>.5){
    if(hero<1.5){
-     col=texture2D(playerMap,vec2(vLocal.x,1.-vLocal.y));
-     vec4 cloth=texture2D(fabric,vLocal);
-     if(cloth.a>col.a)col=cloth;
-   }else col=texture(trails,vec3(vLocal.x,1.-vLocal.y,hero-2.));
+     col=rinSample(vec2(vLocal.x,1.-vLocal.y),span);
+   }else{
+     float code=texture(trails,vec3(vLocal.x,1.-vLocal.y,hero-2.)).r;
+     float accent=step(.999,code);
+     col=vec4(accent,(1.-accent)*max(0.,code-1./255.),0.,code);
+   }
    col.a=step(.001,col.a);
  }else col=texture2D(units,uv);
  if(col.a<.5)discard;
+ float pixel=1./float(textureSize(playerMap,0).x);
  float opacity=data.w;
  if(data.w<0.){
-   if(vLocal.y<sheet.w)discard;
-   opacity=-data.w*(1.-smoothstep(sheet.w,sheet.w+.38,vLocal.y))*(.75+.20*cos(floor(gl_FragCoord.y)*3.31+clockTime*8.3));
+   float groundY=hero>.5?bounds.w:vLocal.y;
+   if(groundY<sheet.w)discard;
+   opacity=-data.w*(1.-smoothstep(sheet.w,sheet.w+.38,groundY))*(.75+.20*cos(floor(gl_FragCoord.y)*3.31+clockTime*8.3));
    col.rgb=mix(col.rgb*.67,vec3(.025,.035,.089),.28);
  } else {
    if(data.z>0.&&data.y>-.9&&fract(gl_FragCoord.x*.431+gl_FragCoord.y*.671)>1.-data.z)discard;
    col.rgb*=hero>.5?vec3(.972,.976,.996):vec3(1.09,1.038,1.04);
    if(data.y>0.)col.rgb=mix(col.rgb,vec3(1.,.09,.023),data.y);
-   if(data.y<-.9){
+   if(data.y< -2.2){
+     vec3 mist=mix(vec3(.54,.4,.72),vec3(.87,.86,1.),smoothstep(.18,.83,col.g));
+     col.rgb=mix(mist,vec3(1.,.6,.63),step(.23,col.r-col.g));
+   }else if(data.y<-.9){
      col.rgb=mix(mix(vec3(.55,.014,.138),vec3(.86,.951,1.),-data.y-1.),vec3(1.,.76,.67),step(.72,col.r));
    }
    else if(data.y<0.)col.rgb=mix(col.rgb,vec3(.2,.96,1.),-data.y);
    // A white flash must keep a dark plate edge and a readable core
    // when several targets overlap in the same hit-stop.
    float albedo=dot(col.rgb,vec3(.27,.61,.12));
-   float lift=hero>.5?data.x:data.x*mix(.39,1.,smoothstep(.06,.53,albedo));
-   col.rgb=mix(col.rgb,vec3(1.,.976,.94),lift);
+   if(data.x<0.){
+     // Keep a narrow light-facing outline and the mechanism's bright openings.
+     vec2 dx=vec2(1.,0.)/vec2(textureSize(units,0)),dy=vec2(0.,1.)/vec2(textureSize(units,0));
+     float lip=1.-step(.5,min(texture2D(units,uv-dx).a,texture2D(units,uv+dy).a));
+     vec3 ink=mix(vec3(.062,.016,.092),vec3(.81,.027,.123),smoothstep(.18,.41,albedo));
+     ink=mix(ink,vec3(1.,.91,.73),max(lip,smoothstep(.52,.77,albedo)));
+     col.rgb=mix(col.rgb,ink,sqrt(-data.x));
+   }else{
+     float lift=hero>.5?data.x:data.x*mix(.27,1.,smoothstep(.06,.53,albedo));
+     col.rgb=mix(col.rgb,vec3(1.,.96,.86),lift);
+   }
    if(hero>.5&&hero<1.5){
      vec2 st=vec2(vLocal.x,1.-vLocal.y);
-     float rim=1.-step(.001,min(texture2D(playerMap,st-vec2(0.,1./230.)).a,texture2D(playerMap,st-vec2(1./230.,0.)).a));
+     float rim=1.-step(.001,min(texture2D(playerMap,st-vec2(0.,pixel)).a,texture2D(playerMap,st-vec2(pixel,0.)).a));
      // Let street colour and the dash pulse catch the outline. The
      // near-white face and hair retain their separate cel ramps.
      float paper=smoothstep(.54,.86,min(col.b,col.g));
@@ -279,9 +311,9 @@ void main(){
      vec2 local=(gl_FragCoord.xy-actorRect.xy)/actorRect.zw+vec2(.5,sheet.w);
      if(all(greaterThanEqual(local,vec2(0.)))&&all(lessThan(local,vec2(1.)))){
        vec2 src=vec2(local.x,1.-local.y);
-       vec4 under=texture2D(playerMap,src);
+       vec4 under=rinSample(src,vec2(1.)/actorRect.zw);
        if(under.a>.001){
-         vec2 px=vec2(1./230.,0.),py=vec2(0.,1./230.);
+         vec2 px=vec2(pixel,0.),py=vec2(0.,pixel);
          float edge=step(.001,min(min(texture2D(playerMap,src+px).a,texture2D(playerMap,src-px).a),
                         min(texture2D(playerMap,src+py).a,texture2D(playerMap,src-py).a)));
          // Keep the hair, flower and skin distinguishable through the nearer
@@ -290,7 +322,7 @@ void main(){
          vec3 shade=mix(ink,under.rgb*vec3(1.03,1.,1.04)+vec3(.018,.013,.024),edge);
          col.rgb=mix(shade,col.rgb,edge*.095);
        }else{
-         vec2 px=vec2(1.7/230.,0.),py=vec2(0.,1.7/230.);
+         vec2 px=vec2(1.7*pixel,0.),py=vec2(0.,1.7*pixel);
          float rim=max(max(texture2D(playerMap,src+px).a,texture2D(playerMap,src-px).a),
                        max(texture2D(playerMap,src+py).a,texture2D(playerMap,src-py).a));
          if(rim>.001)col.rgb*=.54;

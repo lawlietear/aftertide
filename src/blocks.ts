@@ -61,7 +61,13 @@ export function block(col:number,row:number):Block{
   cache.set(key,result)
   return result
 }
-export const blockAt=(p:P)=>block(Math.floor(p.x/blockW+.5),Math.floor(p.y/blockH+.5))
+// Steering and separation visit the same district several times per step.
+let last:Block|undefined
+export function blockAt(p:P){
+  const col=Math.floor(p.x/blockW+.5),row=Math.floor(p.y/blockH+.5)
+  if(last&&last.col===col&&last.row===row)return last
+  return last=block(col,row)
+}
 export function localBlocks(p:P){
   const b=blockAt(p),visible:Block[]=[]
   for(let row=b.row-1;row<=b.row+1;row++)

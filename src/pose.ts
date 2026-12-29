@@ -1,6 +1,6 @@
 import meta from '../art/anim.json' with {type:'json'}
 import {cos,sin,clamp} from './shared.ts'
-export type Pose={id:number;sign:number;x:number;y:number;yaw:number;box:number[];tail?:number[];head:number[];tip?:number[];palm?:number[];heel?:number[];soles?:number[][];stance?:number[][];footing?:number[][]}
+export type Pose={id:number;sign:number;x:number;y:number;yaw:number;box:number[];tail?:number[];head:number[];hip?:number[];tip?:number[];palm?:number[];heel?:number[];soles?:number[][];stance?:number[][];footing?:number[][]}
 export function pose(name:string,ratio:number,angle:number):Pose{
   const group=meta.groups[name as keyof typeof meta.groups], d=cos(angle), flip=d<0?-1:1
   const yaw=Math.atan2(sin(angle),Math.abs(d))*180/Math.PI

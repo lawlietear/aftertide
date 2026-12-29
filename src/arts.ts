@@ -51,6 +51,32 @@ function corridor(p:P,a:P,b:P,angle:number,width:number,r:number){
   return d>=-r&&d<=dist(a,b)+r&&segment(p,a,b)<=width+r
 }
 
+// These values also drive the touch previews. Picking a route reads
+// the current enemies without consuming a cast or a random number.
+export const flightRange=354,frostDistance=231,echoRadius=106
+export const frostRadius=(rank:number)=>rank?159:135
+export const fanOffsets=(sealed:boolean)=>sealed?[-.48,-.24,0,.24,.48]:[-.24,0,.24]
+export const stormRange=304,stormSpread=.87
+export function lightningRoute(g:Combat,angle:number,rank:number){
+  const p=g.p
+  const score=(e:Foe)=>dist(p,e)+75*Math.abs(normAngle(dir(p,e)-angle))
+  let best=Infinity,first:Foe|undefined
+  for(const e of g.foes){
+    if(!ready(e)||!sector(p,e,angle,stormRange,stormSpread,e.radius))continue
+    const v=score(e)
+    if(v<best){best=v;first=e}
+  }
+  if(!first)return []
+  const route=[first],seen=new Set([first.id]),hopRange=rank?245:202
+  while(route.length<(rank?6:4)){
+    const from=route[route.length-1]
+    const to=g.nearest(from,hopRange,seen)
+    if(!to)break
+    route.push(to);seen.add(to.id)
+  }
+  return route
+}
+
 export class ArtKit{
   readonly id:ArtId
   rank:number
@@ -76,18 +102,18 @@ export class ArtKit{
     const p=g.p,rank=this.rank
     if(this.id===0){
       const hit=new Set<number>(),returnHit=new Set<number>()
-      for(let i=sealed?-2:-1;i<=(sealed?2:1);i++){
-        const a=angle+i*.24
+      for(const offset of fanOffsets(sealed)){
+        const a=angle+offset
         const cue=this.cue('blade',p,a,22,1.32,p)
-        this.flights.push({cue,point:cp(p),forward:at(p,a,354),hit,returnHit,power:56})
+        this.flights.push({cue,point:cp(p),forward:at(p,a,flightRange),hit,returnHit,power:56})
       }
     }else if(this.id===1){
       this.guard=this.cue('guard',p,angle,53,rank?.37:.27)
       this.guard.sealed=sealed
     }else if(this.id===2){
       const zone=(center:P,r:number)=>this.fields.push({cue:this.cue('frost',center,angle,r,rank?2.31:1.77),pulse:0})
-      zone(at(p,angle,231),rank?159:135)
-      if(sealed)zone(p,106)
+      zone(at(p,angle,frostDistance),frostRadius(rank))
+      if(sealed)zone(p,echoRadius)
     }else if(this.id===3){
       this.lightning(g,angle,sealed)
     }else{
@@ -181,18 +207,9 @@ export class ArtKit{
   }
   private lightning(g:Combat,angle:number,sealed:boolean){
     const p=g.p,rank=this.rank
-    const choices=g.foes.filter(e=>ready(e)&&sector(p,e,angle,304,.87,e.radius))
-    const score=(e:Foe)=>dist(p,e)+75*Math.abs(normAngle(dir(p,e)-angle))
-    choices.sort((a,b)=>score(a)-score(b))
-    const first=choices[0],color=arts[this.id].color
+    const route=lightningRoute(g,angle,rank),first=route[0]
+    const color=arts[this.id].color
     if(!first){this.cue('link',p,angle,9,.21,at(p,angle,128));return}
-    const route=[first],seen=new Set([first.id]),hopRange=rank?245:202
-    while(route.length<(rank?6:4)){
-      const from=route[route.length-1]
-      const to=g.nearest(from,hopRange,seen)
-      if(!to)break
-      route.push(to);seen.add(to.id)
-    }
     route.forEach((e,i)=>{
       const from=i?route[i-1]:p,a=dir(from,e)
       const beam=this.cue('link',from,a,i?13:19,.30+i*.028,e)

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-  <meta name="description" content="在废土潮汐城手持长太刀突围。选择战技、练成六式进化、击败深海异体。浏览器直接试玩，支持键鼠和横屏触控。">
+  <meta name="description" content="在废土潮汐城手持长太刀突围。选择战技、练成六式、缔结潮契，护住车队十分钟。浏览器直接试玩，支持键鼠和横屏触控。">
   <meta name="theme-color" content="#0a0d12">
   <meta property="og:title" content="末日潮汐 · AFTERTIDE">
   <meta property="og:description" content="手持长太刀，穿过九个废土街区，击退黑潮。手动动作肉鸽，浏览器直接试玩。">
@@ -33,8 +33,8 @@
       <div id="objective"><div><b id="stage"></b><em id="time"></em></div><i><s></s><s></s><s></s></i></div>
       <div id="killBlock"><span>击破</span><b id="kills">000</b></div>
       <div class="skills">
-        <button id="attack" data-act="attack" aria-label="出刀，连续点击三连斩"><span class="wedge"></span><strong></strong><div><b>连斩</b><small>左键 / J</small><div class="slots"><i></i><i></i><i></i></div></div></button>
-        <button id="draw" data-act="draw" aria-label="按住蓄力，松开拔刀"><span class="wedge"></span><strong><svg viewBox="0 0 48 48"><path fill="#bf4333" d="M2 38L26 22 30 27 5 43Z"/><path fill="#fff2cb" d="M11 33Q27 23 45 4Q40 19 13 36Z"/><path fill="#ffa42c" d="M14 29L23 39 20 40 12 30Z"/><path fill="#fff7df" d="M27 5L30 15 40 16 30 18 28 28 25 18 15 17 25 14Z"/></svg></strong><div><b>拔刀</b><small>右键 / K</small><div class="slots"><i></i></div></div></button>
+        <button id="attack" data-act="attack" aria-label="点按出刀，拖动瞄准后松开，连续出刀可三连斩"><span class="wedge"></span><strong></strong><div><b>连斩</b><small>左键 / J</small><div class="slots"><i></i><i></i><i></i></div></div></button>
+        <button id="draw" data-act="draw" aria-label="按住蓄力，可拖动瞄准，松开拔刀"><span class="wedge"></span><strong><svg viewBox="0 0 48 48"><path fill="#bf4333" d="M2 38L26 22 30 27 5 43Z"/><path fill="#fff2cb" d="M11 33Q27 23 45 4Q40 19 13 36Z"/><path fill="#ffa42c" d="M14 29L23 39 20 40 12 30Z"/><path fill="#fff7df" d="M27 5L30 15 40 16 30 18 28 28 25 18 15 17 25 14Z"/></svg></strong><div><b>拔刀</b><small>右键 / K</small><div class="slots"><i></i></div></div></button>
         <button id="dash" data-act="dash" aria-label="冲刺或折返"><span class="wedge"></span><strong></strong><div><b>冲刺</b><small>SPACE</small><div class="slots"><i></i><i></i></div></div></button>
         <button id="skill" data-act="skill" aria-label="逆潮，聚敌消弹"><span class="wedge"></span><strong><svg viewBox="0 0 48 48"><path fill="#348fc7" d="M37 11Q11 11 12 26Q13 38 33 31Q7 46 4 28Q3 13 37 11Z"/><path fill="#73faf8" d="M3 29Q13 45 34 30Q46 18 23 17Q49 9 45 26Q36 46 10 39Z"/><path fill="#fff8de" d="M6 30Q9 8 44 13Q16 4 6 21ZM23 11L26 22 36 24 26 26 23 36 21 26 11 24 21 22Z"/></svg></strong><div><b>逆潮</b><small>E</small><div class="slots"><i></i></div></div></button>
         <button id="art0" data-act="art0" aria-label="主战技"><span class="wedge"></span><strong></strong><div><b></b><small></small><div class="slots"><i></i></div></div></button>
@@ -48,8 +48,9 @@
       <div id="mastery"></div>
       <div id="combo"><small>连破</small><b></b><i></i></div>
       <div id="hint"></div>
-      <div id="boss" hidden><div><b>吞城者</b><span id="armor"></span></div><div class="life"><i></i></div></div>
+      <div id="boss" hidden><div><b>吞城者</b><span id="armor"></span><em id="bossTime"></em></div><div class="life"><i></i></div></div>
       <div id="stick" hidden><i></i></div>
+      <div id="aimStick" hidden aria-hidden="true"><i></i><span></span></div>
     </section>
     <div id="tools" hidden><button data-act="mute" aria-label="开关声音" title="开关声音 M"></button><button data-act="pause" aria-label="暂停" title="暂停 Esc"></button></div>
     <div id="panel"></div>

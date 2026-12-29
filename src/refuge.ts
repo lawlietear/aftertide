@@ -1,3 +1,4 @@
+import {foeDefs} from './combat.ts'
 import type {Run} from './run.ts'
 
 export type Pressure=0|1|2
@@ -27,6 +28,7 @@ export interface Refuge{
   highestClear:Pressure
 }
 export type RefugeReport=Pick<Run,'state'|'tour'|'kills'|'record'|'counters'|'fullDraws'|'boxes'>&{
+  bossSlain?:boolean
   actions:number
   discoveries:Iterable<number>
 }
@@ -40,7 +42,7 @@ export interface Settlement{
 }
 
 const kinds=(source:Iterable<number>)=>[...new Set(source)]
-  .filter(i=>Number.isInteger(i)&&i>=0&&i<10).sort((a,b)=>a-b)
+  .filter(i=>Number.isInteger(i)&&i>=0&&i<foeDefs.length).sort((a,b)=>a-b)
 function rank(v:unknown):Rank{return v===1||v===2||v===3?v:0}
 export function readRefuge(raw?:unknown):Refuge{
   const x=raw&&typeof raw==='object'?raw as Partial<Refuge>:{}
@@ -88,7 +90,7 @@ export function settleRefuge(refuge:Refuge,report:RefugeReport,pressure:Pressure
   const unlocked=achievements.filter((a,i)=>met[i]&&!refuge.achievements.includes(a.id))
   const awards=unlocked.map(a=>a.id)
   const combat=report.kills>=10?Math.min(8,1+Math.floor((report.kills-10)/30))+Math.min(3,report.boxes):0
-  const clear=won?8+pressure*3:0
+  const clear=won?8+pressure*3+(report.bossSlain?6:0):0
   const earned=combat+clear+unlocked.reduce((sum,a)=>sum+a.reward,0)
   return {
     refuge:earned||newKinds.length?{...refuge,codex,achievements:[...refuge.achievements,...awards],
